@@ -4,6 +4,15 @@
 
 ---
 
+## 🎬 60-Second Video Tutorial
+
+Watch the video walkthrough online:
+▶️ **[Watch KidStock Tutorial for Kids](https://github.com/grisha85/kidstock/raw/main/videos/KidStock%20Tutorial%20for%20Kids.mp4)**
+
+*(Clicking the link will stream or play the video directly in your web browser)*
+
+---
+
 ## 💡 How It Works
 
 ```
