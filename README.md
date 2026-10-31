@@ -1,4 +1,4 @@
-# 🚀 KidStock
+# <img src="public/favicon.png" alt="KidStock Logo" width="36" height="36" style="vertical-align: middle; display: inline-block;" /> KidStock
 
 **The fun, educational stock market paper-trading platform where parents are the broker and kids learn real investing.**
 
