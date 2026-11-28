@@ -350,7 +350,7 @@ class PortfolioEngine {
         return { success: false, error: 'Invalid order amount' };
       }
       totalCost = Number(options.dollarAmount.toFixed(2));
-      shares = Number((totalCost / price).toFixed(4));
+      shares = Number((totalCost / price).toFixed(6));
     } else if (options.shares !== undefined) {
       if (!Number.isFinite(options.shares) || options.shares <= 0) {
         return { success: false, error: 'Invalid order amount' };
