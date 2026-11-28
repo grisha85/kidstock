@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile } from '../types';
 import { portfolioEngine } from '../services/portfolioEngine';
 import { soundService } from '../services/soundService';
+import { formatCurrency } from '../utils/formatters';
 import {
   X,
   History,
@@ -25,6 +26,14 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 }) => {
   const { t } = useLanguage();
   const [activeFilter, setActiveFilter] = useState<'all' | 'cash' | 'buys' | 'sells'>('all');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const transactions = portfolioEngine.getTransactions(child?.id, activeFilter);
 
@@ -184,7 +193,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                               <span>{tx.ticker}</span>
                             </div>
                           ) : (
-                            <span className="text-slate-500">💵 CASH</span>
+                            <span className="text-slate-500">CASH</span>
                           )}
                         </td>
                         <td className="py-3 px-3 text-slate-600 max-w-xs truncate">
@@ -192,11 +201,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                         </td>
                         <td className="py-3 px-3 text-right font-extrabold whitespace-nowrap">
                           <span className={isCredit ? 'text-emerald-600' : 'text-slate-900'}>
-                            {isCredit ? '+' : ''}${tx.totalAmount.toFixed(2)}
+                            {isCredit ? '+' : ''}{formatCurrency(tx.totalAmount)}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right font-bold text-slate-800 whitespace-nowrap">
-                          ${tx.postBalance.toFixed(2)}
+                          {formatCurrency(tx.postBalance)}
                         </td>
                       </tr>
                     );

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { soundService } from '../services/soundService';
+import { formatCurrency } from '../utils/formatters';
 import { CheckCircle2, X } from 'lucide-react';
 
 export interface TradeLessonInfo {
@@ -51,11 +52,11 @@ export const PostTradeCelebrationModal: React.FC<PostTradeCelebrationModalProps>
             <h3 className="text-lg font-black text-slate-900 leading-tight">
               {isBuy
                 ? isHe
-                  ? `קנית מניות ${trade.stockName} ב-$${trade.amount.toFixed(2)}`
-                  : `Bought $${trade.amount.toFixed(2)} of ${trade.stockName}`
+                  ? `קנית מניות ${trade.stockName} ב-${formatCurrency(trade.amount)}`
+                  : `Bought ${formatCurrency(trade.amount)} of ${trade.stockName}`
                 : isHe
-                  ? `מכרת מניות ${trade.stockName} ב-$${trade.amount.toFixed(2)}`
-                  : `Sold $${trade.amount.toFixed(2)} of ${trade.stockName}`}
+                  ? `מכרת מניות ${trade.stockName} ב-${formatCurrency(trade.amount)}`
+                  : `Sold ${formatCurrency(trade.amount)} of ${trade.stockName}`}
             </h3>
           </div>
         </div>

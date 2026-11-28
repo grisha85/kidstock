@@ -8,6 +8,7 @@ import {
   RecurringDepositConfig,
 } from '../types';
 import { marketService } from './marketService';
+import { formatCurrency } from '../utils/formatters';
 
 export interface PortfolioChangeMeta {
   source?: 'local' | 'remote';
@@ -24,6 +25,11 @@ class PortfolioEngine {
 
   public setParentAuthorized(authorized: boolean) {
     this.isParentAuthorized = authorized;
+  }
+
+  public reset() {
+    this.isParentAuthorized = false;
+    this.saveData(this.loadInitialData(), { source: 'remote' });
   }
 
   private loadInitialData(): FamilyData {
@@ -70,14 +76,19 @@ class PortfolioEngine {
     if (!this.isParentAuthorized) {
       throw new Error('Only parent broker can add child profiles');
     }
+    const cleanName = name.trim();
+    if (!cleanName) {
+      throw new Error('Child name is required');
+    }
+    const cleanCash = Number.isFinite(startingCash) && startingCash >= 0 ? Number(startingCash.toFixed(2)) : 0;
     const newChild: ChildProfile = {
       id: `child_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name,
+      name: cleanName,
       avatar,
       color,
       googleEmail: googleEmail?.trim().toLowerCase(),
-      cashBalance: startingCash,
-      totalDeposited: startingCash,
+      cashBalance: cleanCash,
+      totalDeposited: cleanCash,
       totalWithdrawn: 0,
       createdAt: new Date().toISOString(),
     };
@@ -85,14 +96,14 @@ class PortfolioEngine {
     const updatedProfiles = [...this.data.profiles, newChild];
     const updatedTransactions = [...this.data.transactions];
 
-    if (startingCash > 0) {
+    if (cleanCash > 0) {
       updatedTransactions.unshift({
-        id: `tx_${Date.now()}`,
+        id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         timestamp: new Date().toISOString(),
         childId: newChild.id,
         type: 'DEPOSIT_CASH',
-        totalAmount: startingCash,
-        postBalance: startingCash,
+        totalAmount: cleanCash,
+        postBalance: cleanCash,
         note: 'Starting cash deposit',
       });
     }
@@ -107,7 +118,8 @@ class PortfolioEngine {
     return newChild;
   }
 
-  public updateChild(childId: string, updates: Partial<ChildProfile>) {
+  public updateChild(childId: string, updates: Partial<ChildProfile>): boolean {
+    if (!this.isParentAuthorized) return false;
     const updatedProfiles = this.data.profiles.map((p) =>
       p.id === childId ? { ...p, ...updates } : p
     );
@@ -116,6 +128,7 @@ class PortfolioEngine {
       profiles: updatedProfiles,
       lastSync: new Date().toISOString(),
     });
+    return true;
   }
 
   public deleteChild(childId: string): boolean {
@@ -134,19 +147,21 @@ class PortfolioEngine {
   // ================= CASH VAULT (DEPOSIT & WITHDRAW) =================
   public depositCash(childId: string, amount: number, note: string = 'Cash allowance deposit'): boolean {
     if (!this.isParentAuthorized) return false;
-    if (amount <= 0) return false;
+    if (!Number.isFinite(amount) || amount <= 0) return false;
     const child = this.getChild(childId);
     if (!child) return false;
+    const cleanAmount = Number(amount.toFixed(2));
+    if (cleanAmount <= 0) return false;
 
-    const newCash = Number((child.cashBalance + amount).toFixed(2));
-    const newTotalDeposited = Number((child.totalDeposited + amount).toFixed(2));
+    const newCash = Number((child.cashBalance + cleanAmount).toFixed(2));
+    const newTotalDeposited = Number((child.totalDeposited + cleanAmount).toFixed(2));
 
     const newTx: TransactionRecord = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       timestamp: new Date().toISOString(),
       childId,
       type: 'DEPOSIT_CASH',
-      totalAmount: amount,
+      totalAmount: cleanAmount,
       postBalance: newCash,
       note,
     };
@@ -167,19 +182,20 @@ class PortfolioEngine {
 
   public withdrawCash(childId: string, amount: number, note: string = 'Cash withdrawal'): boolean {
     if (!this.isParentAuthorized) return false;
-    if (amount <= 0) return false;
+    if (!Number.isFinite(amount) || amount <= 0) return false;
     const child = this.getChild(childId);
-    if (!child || child.cashBalance < amount) return false;
+    const cleanAmount = Number(amount.toFixed(2));
+    if (!child || cleanAmount <= 0 || child.cashBalance < cleanAmount) return false;
 
-    const newCash = Number((child.cashBalance - amount).toFixed(2));
-    const newTotalWithdrawn = Number((child.totalWithdrawn + amount).toFixed(2));
+    const newCash = Number((child.cashBalance - cleanAmount).toFixed(2));
+    const newTotalWithdrawn = Number((child.totalWithdrawn + cleanAmount).toFixed(2));
 
     const newTx: TransactionRecord = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       timestamp: new Date().toISOString(),
       childId,
       type: 'WITHDRAW_CASH',
-      totalAmount: -amount,
+      totalAmount: -cleanAmount,
       postBalance: newCash,
       note,
     };
@@ -319,9 +335,15 @@ class PortfolioEngine {
     let totalCost = 0;
 
     if (options.dollarAmount !== undefined) {
+      if (!Number.isFinite(options.dollarAmount) || options.dollarAmount <= 0) {
+        return { success: false, error: 'Invalid order amount' };
+      }
       totalCost = Number(options.dollarAmount.toFixed(2));
       shares = Number((totalCost / price).toFixed(4));
     } else if (options.shares !== undefined) {
+      if (!Number.isFinite(options.shares) || options.shares <= 0) {
+        return { success: false, error: 'Invalid order amount' };
+      }
       shares = Number(options.shares.toFixed(4));
       totalCost = Number((shares * price).toFixed(2));
     }
@@ -360,7 +382,7 @@ class PortfolioEngine {
       pricePerShare: price,
       totalAmount: -totalCost,
       postBalance: newCash,
-      note: `Bought ${shares} sh @ $${price.toFixed(2)}`,
+      note: `Bought ${shares} sh @ ${formatCurrency(price)}`,
     };
 
     const updatedProfiles = this.data.profiles.map((p) =>
@@ -387,7 +409,8 @@ class PortfolioEngine {
     childId: string,
     ticker: string,
     sharesToSell: number,
-    note?: string
+    note?: string,
+    options?: { sellAll?: boolean }
   ): { success: boolean; proceeds?: number; realizedProfit?: number; error?: string } {
     const child = this.getChild(childId);
     if (!child) return { success: false, error: 'Child account not found' };
@@ -397,54 +420,64 @@ class PortfolioEngine {
 
     // Find all active lots for this child & ticker sorted oldest first (FIFO)
     const activeLots = this.data.buyLots
-      .filter((l) => l.childId === childId && l.ticker === ticker && l.remainingShares > 0)
+      .filter((l) => l.childId === childId && l.ticker === stock.ticker && l.remainingShares > 0)
       .sort((a, b) => new Date(a.buyDate).getTime() - new Date(b.buyDate).getTime());
 
-    const totalOwnedShares = activeLots.reduce((sum, l) => sum + l.remainingShares, 0);
+    const totalOwnedShares = Number(
+      activeLots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(4)
+    );
 
-    if (sharesToSell <= 0 || sharesToSell > totalOwnedShares + 0.0001) {
-      return { success: false, error: `You only own ${totalOwnedShares.toFixed(4)} shares.` };
+    if (totalOwnedShares <= 0) {
+      return { success: false, error: 'You do not own any shares of this stock.' };
+    }
+
+    let effectiveSharesToSell: number;
+    if (options?.sellAll) {
+      effectiveSharesToSell = totalOwnedShares;
+    } else {
+      if (!Number.isFinite(sharesToSell) || sharesToSell <= 0 || sharesToSell > totalOwnedShares + 0.0001) {
+        return { success: false, error: `You only own ${totalOwnedShares.toFixed(4)} shares.` };
+      }
+      effectiveSharesToSell = Math.min(Number(sharesToSell.toFixed(4)), totalOwnedShares);
     }
 
     const currentPrice = stock.currentPrice;
-    let remainingToSell = sharesToSell;
+    let remainingToSell = effectiveSharesToSell;
     let totalCostBasisOfSold = 0;
 
-    const updatedLots = [...this.data.buyLots];
+    // Deplete strictly in FIFO order (oldest lots first)
+    const updatedLotById = new Map<string, BuyLot>();
 
-    for (let i = 0; i < updatedLots.length; i++) {
-      const lot = updatedLots[i];
-      if (lot.childId === childId && lot.ticker === ticker && lot.remainingShares > 0) {
-        if (remainingToSell <= 0) break;
+    for (const lot of activeLots) {
+      if (remainingToSell <= 0.00001) break;
 
-        if (lot.remainingShares <= remainingToSell) {
-          // Sell entire remaining shares of this lot
-          const soldFromLot = lot.remainingShares;
-          totalCostBasisOfSold += soldFromLot * lot.buyPrice;
-          remainingToSell -= soldFromLot;
+      if (lot.remainingShares <= remainingToSell + 0.00001) {
+        const soldFromLot = lot.remainingShares;
+        totalCostBasisOfSold += soldFromLot * lot.buyPrice;
+        remainingToSell = Number(Math.max(0, remainingToSell - soldFromLot).toFixed(4));
 
-          updatedLots[i] = {
-            ...lot,
-            remainingShares: 0,
-            totalCost: 0,
-          };
-        } else {
-          // Partial sell from this lot
-          const soldFromLot = remainingToSell;
-          totalCostBasisOfSold += soldFromLot * lot.buyPrice;
-          const newRemaining = Number((lot.remainingShares - soldFromLot).toFixed(4));
+        updatedLotById.set(lot.id, {
+          ...lot,
+          remainingShares: 0,
+          totalCost: 0,
+        });
+      } else {
+        const soldFromLot = remainingToSell;
+        totalCostBasisOfSold += soldFromLot * lot.buyPrice;
+        const newRemaining = Number((lot.remainingShares - soldFromLot).toFixed(4));
 
-          updatedLots[i] = {
-            ...lot,
-            remainingShares: newRemaining,
-            totalCost: Number((newRemaining * lot.buyPrice).toFixed(2)),
-          };
-          remainingToSell = 0;
-        }
+        updatedLotById.set(lot.id, {
+          ...lot,
+          remainingShares: newRemaining,
+          totalCost: Number((newRemaining * lot.buyPrice).toFixed(2)),
+        });
+        remainingToSell = 0;
       }
     }
 
-    const proceeds = Number((sharesToSell * currentPrice).toFixed(2));
+    const updatedLots = this.data.buyLots.map((lot) => updatedLotById.get(lot.id) ?? lot);
+
+    const proceeds = Number((effectiveSharesToSell * currentPrice).toFixed(2));
     const realizedGainLoss = Number((proceeds - totalCostBasisOfSold).toFixed(2));
     const newCash = Number((child.cashBalance + proceeds).toFixed(2));
 
@@ -454,12 +487,16 @@ class PortfolioEngine {
       childId,
       type: 'SELL_STOCK',
       ticker: stock.ticker,
-      shares: sharesToSell,
+      shares: effectiveSharesToSell,
       pricePerShare: currentPrice,
       totalAmount: proceeds,
       realizedGainLoss,
       postBalance: newCash,
-      note: note || `Sold ${sharesToSell.toFixed(4)} sh @ $${currentPrice.toFixed(2)} (${realizedGainLoss >= 0 ? '+' : ''}$${realizedGainLoss.toFixed(2)} profit)`,
+      note:
+        note ||
+        `Sold ${effectiveSharesToSell.toFixed(4)} sh @ ${formatCurrency(currentPrice)} (${
+          realizedGainLoss >= 0 ? '+' : '-'
+        }${formatCurrency(Math.abs(realizedGainLoss)).replace(/^\u200E-/, '')} profit)`,
     };
 
     const updatedProfiles = this.data.profiles.map((p) =>
@@ -599,21 +636,26 @@ class PortfolioEngine {
     );
   }
 
+  private escapeCsvCell(value: string): string {
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
   public exportTransactionsCsv(childId?: string): string {
     const txs = this.getTransactions(childId);
     const headers = ['ID', 'Date', 'Child ID', 'Type', 'Ticker', 'Shares', 'Price', 'Total Amount', 'Realized Gain/Loss', 'Post Balance', 'Note'];
     const rows = txs.map((tx) => [
-      tx.id,
-      new Date(tx.timestamp).toLocaleString(),
-      tx.childId,
-      tx.type,
-      tx.ticker || '',
+      this.escapeCsvCell(tx.id),
+      this.escapeCsvCell(new Date(tx.timestamp).toLocaleString()),
+      this.escapeCsvCell(tx.childId),
+      this.escapeCsvCell(tx.type),
+      this.escapeCsvCell(tx.ticker || ''),
       tx.shares?.toString() || '',
-      tx.pricePerShare ? `$${tx.pricePerShare.toFixed(2)}` : '',
-      `$${tx.totalAmount.toFixed(2)}`,
-      tx.realizedGainLoss !== undefined ? `$${tx.realizedGainLoss.toFixed(2)}` : '',
-      `$${tx.postBalance.toFixed(2)}`,
-      `"${(tx.note || '').replace(/"/g, '""')}"`,
+      tx.pricePerShare !== undefined ? this.escapeCsvCell(formatCurrency(tx.pricePerShare)) : '',
+      this.escapeCsvCell(formatCurrency(tx.totalAmount)),
+      tx.realizedGainLoss !== undefined ? this.escapeCsvCell(formatCurrency(tx.realizedGainLoss)) : '',
+      this.escapeCsvCell(formatCurrency(tx.postBalance)),
+      this.escapeCsvCell(tx.note || ''),
     ]);
 
     return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -628,16 +670,61 @@ class PortfolioEngine {
   }
 
   public importFamilyJson(jsonString: string): boolean {
+    if (!this.isParentAuthorized) return false;
     try {
       const parsed = JSON.parse(jsonString) as FamilyData;
-      if (Array.isArray(parsed.profiles) && Array.isArray(parsed.buyLots) && Array.isArray(parsed.transactions)) {
-        this.saveData({
-          ...parsed,
-          lastSync: new Date().toISOString(),
-        });
-        return true;
+      if (
+        !parsed ||
+        !Array.isArray(parsed.profiles) ||
+        !Array.isArray(parsed.buyLots) ||
+        !Array.isArray(parsed.transactions)
+      ) {
+        return false;
       }
-      return false;
+
+      const validProfiles = parsed.profiles.every(
+        (p) =>
+          p &&
+          typeof p.id === 'string' &&
+          typeof p.name === 'string' &&
+          Number.isFinite(p.cashBalance) &&
+          p.cashBalance >= 0 &&
+          Number.isFinite(p.totalDeposited) &&
+          p.totalDeposited >= 0 &&
+          Number.isFinite(p.totalWithdrawn) &&
+          p.totalWithdrawn >= 0
+      );
+      const validLots = parsed.buyLots.every(
+        (l) =>
+          l &&
+          typeof l.id === 'string' &&
+          typeof l.childId === 'string' &&
+          typeof l.ticker === 'string' &&
+          Number.isFinite(l.remainingShares) &&
+          l.remainingShares >= 0 &&
+          Number.isFinite(l.buyPrice) &&
+          l.buyPrice > 0
+      );
+      const validTxs = parsed.transactions.every(
+        (tx) =>
+          tx &&
+          typeof tx.id === 'string' &&
+          typeof tx.childId === 'string' &&
+          typeof tx.type === 'string' &&
+          Number.isFinite(tx.totalAmount) &&
+          Number.isFinite(tx.postBalance)
+      );
+
+      if (!validProfiles || !validLots || !validTxs) {
+        return false;
+      }
+
+      this.saveData({
+        ...parsed,
+        currencySymbol: typeof parsed.currencySymbol === 'string' ? parsed.currencySymbol : '$',
+        lastSync: new Date().toISOString(),
+      });
+      return true;
     } catch {
       return false;
     }
@@ -648,15 +735,6 @@ class PortfolioEngine {
     this.saveData({
       ...this.data,
       ...updates,
-      lastSync: new Date().toISOString(),
-    });
-  }
-
-  public setSpreadsheetInfo(spreadsheetId: string, url: string) {
-    this.saveData({
-      ...this.data,
-      spreadsheetId,
-      spreadsheetUrl: url,
       lastSync: new Date().toISOString(),
     });
   }

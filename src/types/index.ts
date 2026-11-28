@@ -131,9 +131,8 @@ export interface RecurringDepositConfig {
 }
 
 export interface FamilyData {
-  spreadsheetId?: string;
-  spreadsheetUrl?: string;
   parentEmail?: string;
+  memberEmails?: string[];
   profiles: ChildProfile[];
   buyLots: BuyLot[];
   transactions: TransactionRecord[];

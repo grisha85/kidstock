@@ -3,9 +3,6 @@
 export const APP_CONFIG = {
   APP_NAME: 'KidStock',
   DEFAULT_CURRENCY: '$',
-  GOOGLE_CLIENT_ID:
-    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    '341366908805-eja9fl3je4phcq0c6bcskqpgnio0hsfe.apps.googleusercontent.com',
 
   // Default demo child accounts if starting fresh
   DEMO_PROFILES: [

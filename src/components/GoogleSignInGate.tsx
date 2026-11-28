@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { firebaseAuthService, AuthSessionUser } from '../services/firebaseAuthService';
-import { firestoreSyncService } from '../services/firestoreSyncService';
 import { soundService } from '../services/soundService';
 import { isFirebaseConfigured } from '../config/firebase';
 import { ShieldCheck, LogOut, CheckCircle2 } from 'lucide-react';
@@ -31,10 +30,6 @@ export const GoogleSignInGate: React.FC<GoogleSignInGateProps> = ({
 
     const res = await firebaseAuthService.signInWithGoogle();
     if (res.success) {
-      const user = firebaseAuthService.getUser();
-      if (user?.email) {
-        await firestoreSyncService.initForUser(user.email);
-      }
       soundService.playSuccess();
       onSignedIn();
     } else {

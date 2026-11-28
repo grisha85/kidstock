@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile, AggregatedHolding } from '../types';
 import { marketService } from '../services/marketService';
@@ -14,7 +14,7 @@ import { StockMonthChart } from './StockMonthChart';
 import { StockKidIndicators } from './StockKidIndicators';
 import { getCompanyHistory } from '../data/companyHistory';
 import { getExtendedStockDetails } from '../data/extendedStockDetails';
-import { formatGainLoss, formatCurrency } from '../utils/formatters';
+import { formatGainLoss, formatCurrency, getActiveCurrencySymbol } from '../utils/formatters';
 
 interface StockDetailModalProps {
   ticker: string;
@@ -45,9 +45,21 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   const [tradeAction, setTradeAction] = useState<'buy' | 'sell'>('buy');
   const [dollarsInput, setDollarsInput] = useState<string>('10');
   const [sellDollarsInput, setSellDollarsInput] = useState<string>('');
+  const [sellAllMode, setSellAllMode] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [feedbackMsg, setFeedbackMsg] = useState<TradeFeedbackDetails | null>(null);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   if (!stock) return null;
+
+  const currencySymbol = getActiveCurrencySymbol();
 
   const currentHolding = holdings.find((h) => h.ticker === ticker);
   const ownedShares = currentHolding ? currentHolding.totalShares : 0;
@@ -80,12 +92,13 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   );
 
   const handleExecuteBuy = () => {
+    if (isSubmitting) return;
     if (!hasEnoughCash) {
       setFeedbackMsg({
         type: 'error',
         title: isHe
-          ? `אין לך מספיק מזומן בקופה (יש לך רק $${child.cashBalance.toFixed(2)})`
-          : `Not enough cash in your Piggy Bank (You have $${child.cashBalance.toFixed(2)})`,
+          ? `אין לך מספיק מזומן בקופה (יש לך רק ${formatCurrency(child.cashBalance)})`
+          : `Not enough cash in your Piggy Bank (You have ${formatCurrency(child.cashBalance)})`,
         lesson: isHe
           ? 'כדי לקנות עוד מניות, בקש מההורה להפקיד דמי כיס לקופת החיסכון שלך.'
           : 'To buy more shares, ask your parent to deposit allowance into your Piggy Bank.',
@@ -93,6 +106,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     const result = portfolioEngine.buyStock(child.id, stock.ticker, { dollarAmount: buyAmount });
     if (result.success) {
       soundService.playTradeSuccess();
@@ -103,6 +117,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
       });
       onClose();
     } else {
+      setIsSubmitting(false);
       setFeedbackMsg({
         type: 'error',
         title: result.error || 'Failed to buy.',
@@ -112,26 +127,33 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   };
 
   const handleExecuteSell = () => {
-    if (!canSell) {
+    if (isSubmitting) return;
+    if (!canSell && !sellAllMode) {
       setFeedbackMsg({
         type: 'error',
-        title: isHe ? `ניתן למכור עד $${maxSellAmount.toFixed(2)}` : `You can only sell up to $${maxSellAmount.toFixed(2)}`,
+        title: isHe ? `ניתן למכור עד ${formatCurrency(maxSellAmount)}` : `You can only sell up to ${formatCurrency(maxSellAmount)}`,
         lesson: '',
       });
       return;
     }
 
-    const sharesToSell = Number((sellAmount / stock.currentPrice).toFixed(4));
-    const result = portfolioEngine.sellStock(child.id, stock.ticker, sharesToSell);
+    setIsSubmitting(true);
+    const sharesToSell = sellAllMode
+      ? ownedShares
+      : Number((sellAmount / stock.currentPrice).toFixed(4));
+    const result = portfolioEngine.sellStock(child.id, stock.ticker, sharesToSell, undefined, {
+      sellAll: sellAllMode,
+    });
     if (result.success) {
       soundService.playCashRegister();
       onTradeComplete({
         action: 'sell',
         stockName: stock.name,
-        amount: sellAmount,
+        amount: sellAllMode ? (result.proceeds ?? sellAmount) : sellAmount,
       });
       onClose();
     } else {
+      setIsSubmitting(false);
       setFeedbackMsg({
         type: 'error',
         title: result.error || 'Failed to sell.',
@@ -368,7 +390,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {isHe ? `מכור ($${ownedValue.toFixed(2)})` : `Sell ($${ownedValue.toFixed(2)})`}
+                  {isHe ? `מכור (${formatCurrency(ownedValue)})` : `Sell (${formatCurrency(ownedValue)})`}
                 </button>
               </div>
             )}
@@ -383,18 +405,18 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                   {isHe ? 'מזומן זמין בקופת החיסכון:' : 'Available in your Piggy Bank:'}
                 </span>
                 <span className="text-base font-extrabold text-emerald-600">
-                  ${child.cashBalance.toFixed(2)}
+                  {formatCurrency(child.cashBalance)}
                 </span>
               </div>
 
               {/* Input Dollars */}
               <div>
                 <label className="text-xs font-extrabold text-slate-700 block mb-1.5">
-                  {isHe ? 'כמה דולרים תרצה להשקיע?' : 'How many dollars do you want to invest?'}
+                  {isHe ? 'כמה תרצה להשקיע?' : 'How much do you want to invest?'}
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 rtl:left-auto rtl:right-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-slate-400">
-                    $
+                    {currencySymbol}
                   </span>
                   <input
                     type="number"
@@ -423,7 +445,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                         : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
                     }`}
                   >
-                    ${preset}
+                    {currencySymbol}{preset}
                   </button>
                 ))}
               </div>
@@ -433,7 +455,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                 <div className="text-xs text-center text-slate-500">
                   {isHe ? 'יישאר לך בקופת החיסכון: ' : 'You will have remaining: '}
                   <strong className={remainingCash >= 0 ? 'text-slate-800' : 'text-rose-600'}>
-                    ${remainingCash.toFixed(2)}
+                    {formatCurrency(remainingCash)}
                   </strong>
                 </div>
               )}
@@ -441,16 +463,16 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
               {/* Big Buy Button */}
               <button
                 onClick={handleExecuteBuy}
-                disabled={!hasEnoughCash}
+                disabled={!hasEnoughCash || isSubmitting}
                 className={`w-full py-3.5 rounded-2xl font-extrabold text-base shadow-md transition-all ${
-                  hasEnoughCash
+                  hasEnoughCash && !isSubmitting
                     ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white transform hover:scale-[1.01] active:scale-[0.98]'
                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 {isHe
-                  ? `אישור קנייה (בסך $${buyAmount.toFixed(2)})`
-                  : `Confirm Buy ($${buyAmount.toFixed(2)})`}
+                  ? `אישור קנייה (בסך ${formatCurrency(buyAmount)})`
+                  : `Confirm Buy (${formatCurrency(buyAmount)})`}
               </button>
             </div>
           ) : (
@@ -461,7 +483,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                   {isHe ? 'המניות שיש לך במניה זו:' : 'Your current investment in this stock:'}
                 </span>
                 <span className="text-base font-extrabold text-amber-700">
-                  ${ownedValue.toFixed(2)}
+                  {formatCurrency(ownedValue)}
                 </span>
               </div>
 
@@ -469,35 +491,39 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-bold text-slate-700">
-                    {isHe ? 'סכום בדולרים למכירה:' : 'Dollars to Cash Out:'}
+                    {isHe ? 'סכום למכירה:' : 'Amount to Cash Out:'}
                   </label>
                   <button
                     type="button"
                     onClick={() => {
                       soundService.playClick();
+                      setSellAllMode(true);
                       setSellDollarsInput(ownedValue.toFixed(2));
                     }}
                     className={`text-xs px-2.5 py-0.5 rounded-lg font-bold border transition-colors ${
-                      sellDollarsInput === ownedValue.toFixed(2)
+                      sellAllMode || sellDollarsInput === ownedValue.toFixed(2)
                         ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
                         : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
                     }`}
                   >
-                    {isHe ? `מכור הכל (100% - $${ownedValue.toFixed(2)})` : `Sell All (100% - $${ownedValue.toFixed(2)})`}
+                    {isHe ? `מכור הכל (100% - ${formatCurrency(ownedValue)})` : `Sell All (100% - ${formatCurrency(ownedValue)})`}
                   </button>
                 </div>
                 <div className="relative">
                   <span className="absolute left-4 rtl:left-auto rtl:right-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-slate-400">
-                    $
+                    {currencySymbol}
                   </span>
                   <input
                     type="number"
                     min="1"
                     step="0.01"
                     max={ownedValue}
-                    placeholder={`Max $${ownedValue.toFixed(2)}`}
+                    placeholder={`Max ${formatCurrency(ownedValue)}`}
                     value={sellDollarsInput}
-                    onChange={(e) => setSellDollarsInput(e.target.value)}
+                    onChange={(e) => {
+                      setSellAllMode(false);
+                      setSellDollarsInput(e.target.value);
+                    }}
                     className="w-full pl-10 pr-4 rtl:pl-4 rtl:pr-10 py-3 text-xl font-extrabold text-slate-900 bg-white border-2 border-slate-200 rounded-2xl focus:border-rose-500 focus:outline-hidden transition-all text-center"
                   />
                 </div>
@@ -505,16 +531,16 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
 
               <button
                 onClick={handleExecuteSell}
-                disabled={!canSell}
+                disabled={(!canSell && !sellAllMode) || isSubmitting}
                 className={`w-full py-3.5 rounded-2xl font-extrabold text-base shadow-md transition-all ${
-                  canSell
+                  (canSell || sellAllMode) && !isSubmitting
                     ? 'bg-rose-600 hover:bg-rose-700 text-white transform hover:scale-[1.01]'
                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 {isHe
-                  ? `אישור מכירה ($${sellAmount.toFixed(2)})`
-                  : `Confirm Sale ($${sellAmount.toFixed(2)})`}
+                  ? `אישור מכירה (${formatCurrency(sellAllMode ? ownedValue : sellAmount)})`
+                  : `Confirm Sale (${formatCurrency(sellAllMode ? ownedValue : sellAmount)})`}
               </button>
             </div>
           )}

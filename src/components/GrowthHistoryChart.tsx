@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { AccountStatus, ChildProfile } from '../types';
 import { formatGainLoss, formatCurrency } from '../utils/formatters';
@@ -86,9 +86,12 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
     }
 
     return points;
-  }, [netInvestedBaseline, currentNetWorth, hasMarketExposure, isHe]);
+  }, [netInvestedBaseline, currentNetWorth, hasMarketExposure, isHe, weeksSinceCreated]);
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(weekPoints.length - 1);
+  useEffect(() => {
+    setHoveredIdx(weekPoints.length - 1);
+  }, [child.id, weekPoints.length]);
   const activePoint =
     hoveredIdx !== null && weekPoints[hoveredIdx]
       ? weekPoints[hoveredIdx]

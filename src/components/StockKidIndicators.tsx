@@ -286,7 +286,7 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
               onClick={() => setActiveModal(null)}
               className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-md transition-colors"
             >
-              {isHe ? 'הבנתי, תודה! 👍' : 'Got it! 👍'}
+              {isHe ? 'הבנתי, תודה!' : 'Got it!'}
             </button>
           </div>
         </div>
