@@ -6,6 +6,7 @@ import {
   onSnapshot,
   query,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
   Unsubscribe,
@@ -387,6 +388,17 @@ class FirestoreSyncService {
       );
     } catch (e) {
       console.warn('Failed to sync currency to Firestore:', e);
+    }
+  }
+
+  public async syncChildTourCompleted(childId: string): Promise<void> {
+    if (!db || !this.currentFamilyId) return;
+    try {
+      await updateDoc(doc(db, 'families', this.currentFamilyId, 'children', childId), {
+        hasCompletedTour: true,
+      });
+    } catch (e) {
+      console.warn('Failed to persist hasCompletedTour to Firestore:', e);
     }
   }
 

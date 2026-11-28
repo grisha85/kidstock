@@ -42,6 +42,7 @@ export const App: React.FC = () => {
   const markTourDoneForCurrentChild = () => {
     if (currentChild) {
       portfolioEngine.markChildTourCompleted(currentChild.id);
+      void firestoreSyncService.syncChildTourCompleted(currentChild.id);
     }
   };
 
