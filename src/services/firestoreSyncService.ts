@@ -438,12 +438,16 @@ class FirestoreSyncService {
             }
           }
         } else if (this.currentChildId) {
-          // Child session: only update cashBalance on own profile, own lots, and newly created BUY/SELL transactions
+          // Child session: only update cashBalance / hasCompletedTour on own profile, own lots, and newly created BUY/SELL transactions
           const ownProfile = family.profiles.find((p) => p.id === this.currentChildId);
           if (ownProfile) {
-            batch.update(doc(firestoreDb, 'families', famId, 'children', ownProfile.id), {
-              cashBalance: ownProfile.cashBalance,
-            });
+            batch.update(
+              doc(firestoreDb, 'families', famId, 'children', ownProfile.id),
+              stripUndefined({
+                cashBalance: ownProfile.cashBalance,
+                hasCompletedTour: ownProfile.hasCompletedTour,
+              })
+            );
           }
 
           for (const lot of family.buyLots) {

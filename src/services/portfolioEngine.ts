@@ -212,6 +212,19 @@ class PortfolioEngine {
     return true;
   }
 
+  public markChildTourCompleted(childId: string): void {
+    const child = this.data.profiles.find((p) => p.id === childId);
+    if (!child || child.hasCompletedTour) return;
+    const updatedProfiles = this.data.profiles.map((p) =>
+      p.id === childId ? { ...p, hasCompletedTour: true } : p
+    );
+    this.saveData({
+      ...this.data,
+      profiles: updatedProfiles,
+      lastSync: new Date().toISOString(),
+    });
+  }
+
   public setChildRecurringDeposit(childId: string, config: RecurringDepositConfig): boolean {
     if (!this.isParentAuthorized) return false;
     const child = this.getChild(childId);

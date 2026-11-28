@@ -39,28 +39,26 @@ export const App: React.FC = () => {
   const [isLiveTourActive, setIsLiveTourActive] = useState<boolean>(false);
   const [completedTrade, setCompletedTrade] = useState<TradeLessonInfo | null>(null);
 
-  // Tutorial tracking: once clicked or dismissed, remove the tutorial option from UI
-  const [hasClickedTutorial, setHasClickedTutorial] = useState<boolean>(() => {
-    return localStorage.getItem('kidstock_tutorial_clicked') === 'true';
-  });
+  const markTourDoneForCurrentChild = () => {
+    if (currentChild) {
+      portfolioEngine.markChildTourCompleted(currentChild.id);
+    }
+  };
 
   const handleOpenTutorial = () => {
-    localStorage.setItem('kidstock_tutorial_clicked', 'true');
-    setHasClickedTutorial(true);
+    markTourDoneForCurrentChild();
     setIsHowItWorksOpen(true);
     trackEvent('open_tutorial');
   };
 
   const handleStartTour = () => {
-    localStorage.setItem('kidstock_tutorial_clicked', 'true');
-    setHasClickedTutorial(true);
+    markTourDoneForCurrentChild();
     setIsLiveTourActive(true);
     trackEvent('start_tour');
   };
 
   const handleDismissTour = () => {
-    localStorage.setItem('kidstock_tutorial_clicked', 'true');
-    setHasClickedTutorial(true);
+    markTourDoneForCurrentChild();
   };
 
   // Subscribe to live portfolio, auth changes, and market tick updates
@@ -214,7 +212,7 @@ export const App: React.FC = () => {
             holdings={holdings}
             onSelectStock={(ticker) => setSelectedStockTicker(ticker)}
             onOpenHistory={() => setIsHistoryModalOpen(true)}
-            showTourBanner={!hasClickedTutorial}
+            showTourBanner={!currentChild.hasCompletedTour}
             onStartTour={handleStartTour}
             onDismissTour={handleDismissTour}
           />
@@ -341,14 +339,10 @@ export const App: React.FC = () => {
         <KidLiveTour
           onClose={() => {
             setIsLiveTourActive(false);
-            setHasClickedTutorial(true);
+            markTourDoneForCurrentChild();
           }}
           onComplete={() => {
-            setHasClickedTutorial(true);
-            localStorage.setItem('kidstock_tutorial_clicked', 'true');
-            if (currentChild) {
-              localStorage.setItem(`kidstock_tour_done_${currentChild.id}`, 'true');
-            }
+            markTourDoneForCurrentChild();
           }}
         />
       )}

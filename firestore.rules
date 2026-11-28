@@ -32,6 +32,7 @@ service cloud.firestore {
     //   - totalDeposited: number (required, >= 0)
     //   - totalWithdrawn: number (required, >= 0)
     //   - createdAt: string (required, <= 64 chars, immutable)
+    //   - hasCompletedTour: boolean (optional)
     //
     // Subcollection: families/{familyId}/buyLots
     // Document ID: lotId
@@ -165,7 +166,8 @@ service cloud.firestore {
     function isValidChildProfile(data) {
       return hasOnlyAllowedFields([
           'id', 'name', 'googleEmail', 'avatar', 'color',
-          'cashBalance', 'totalDeposited', 'totalWithdrawn', 'createdAt'
+          'cashBalance', 'totalDeposited', 'totalWithdrawn', 'createdAt',
+          'hasCompletedTour'
         ]) &&
         isValidString(data, 'id', 1, 128) &&
         isValidString(data, 'name', 1, 100) &&
@@ -175,7 +177,8 @@ service cloud.firestore {
         data.cashBalance is number && data.cashBalance >= 0 &&
         data.totalDeposited is number && data.totalDeposited >= 0 &&
         data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
-        isValidString(data, 'createdAt', 1, 64);
+        isValidString(data, 'createdAt', 1, 64) &&
+        (!('hasCompletedTour' in data) || data.hasCompletedTour is bool);
     }
 
     function isValidBuyLot(data) {
@@ -271,7 +274,7 @@ service cloud.firestore {
           isValidChildProfile(request.resource.data)
         ) || (
           isChild(resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance', 'hasCompletedTour']) &&
           request.resource.data.cashBalance is number &&
           request.resource.data.cashBalance >= 0 &&
           isValidChildProfile(request.resource.data)

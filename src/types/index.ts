@@ -115,6 +115,7 @@ export interface ChildProfile {
   cashBalance: number;
   totalDeposited: number;
   totalWithdrawn: number;
+  hasCompletedTour?: boolean;
   createdAt: string;
 }
 
