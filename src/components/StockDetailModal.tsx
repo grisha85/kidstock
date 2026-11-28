@@ -93,14 +93,6 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   const maxSellAmount = ownedValue;
   const canSell = hasLivePrice && sellAmount > 0 && sellAmount <= maxSellAmount + 0.01;
 
-  // 52-Week Range indicator calculation (strictly from Finnhub 52W High/Low)
-  const low52 = stock.fiftyTwoWeekLow;
-  const high52 = stock.fiftyTwoWeekHigh;
-  const has52WRange = low52 > 0 && high52 > low52 && hasLivePrice;
-  const rangeProgress = has52WRange
-    ? Math.max(5, Math.min(95, ((stock.currentPrice - low52) / (high52 - low52)) * 100))
-    : 50;
-
   const handleExecuteBuy = () => {
     if (isSubmitting) return;
     if (!hasEnoughCash) {
@@ -229,24 +221,6 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
 
         {/* Scrollable Body Content with Sleek Custom Scrollbar */}
         <div className="flex-1 overflow-y-auto px-6 py-5 sm:px-8 sm:py-6 space-y-6 custom-scrollbar">
-          {/* 52-Week High/Low Bar */}
-          {has52WRange && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center justify-between gap-3">
-              <span className="shrink-0 font-bold text-slate-500">
-                {isHe ? 'שפל שנתי:' : '52W Low:'} {formatCurrency(low52)}
-              </span>
-              <div className="flex-1 relative h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div
-                  style={{ width: `${rangeProgress}%` }}
-                  className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full"
-                />
-              </div>
-              <span className="shrink-0 font-bold text-slate-500">
-                {isHe ? 'שיא שנתי:' : '52W High:'} {formatCurrency(high52)}
-              </span>
-            </div>
-          )}
-
           {/* Feedback & Market Learning Message */}
           {feedbackMsg && (
             <div
