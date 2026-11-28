@@ -1,17 +1,37 @@
 import {
   collection,
   doc,
-  setDoc,
-  deleteDoc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
+  setDoc,
   where,
+  writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, isFirebaseConfigured } from '../config/firebase';
 import { FamilyData, ChildProfile, BuyLot, TransactionRecord } from '../types';
 import { portfolioEngine } from './portfolioEngine';
+
+function stripUndefined<T extends Record<string, any>>(obj: T): T {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out as T;
+}
+
+function buildMemberEmails(parentEmail: string | undefined, profiles: ChildProfile[]): string[] {
+  const set = new Set<string>();
+  if (parentEmail) set.add(parentEmail.toLowerCase().trim());
+  for (const p of profiles) {
+    if (p.googleEmail) set.add(p.googleEmail.toLowerCase().trim());
+  }
+  return Array.from(set);
+}
 
 class FirestoreSyncService {
   private activeUnsubscribers: Unsubscribe[] = [];
@@ -19,17 +39,36 @@ class FirestoreSyncService {
   private isCurrentUserParent = false;
   private currentChildId: string | null = null;
   private knownTxIds: Set<string> = new Set();
+  private activeUserEmail: string | null = null;
+  private initPromise: Promise<{ isParent: boolean; childProfile?: ChildProfile }> | null = null;
+  private syncQueue: Promise<void> = Promise.resolve();
 
   public isConnected(): boolean {
     return isFirebaseConfigured() && Boolean(db);
   }
 
   /**
-   * Initializes real-time listener for the user's family
+   * Initializes real-time listener for the user's family (single-flight per email)
    */
-  public async initForUser(userEmail: string): Promise<{ isParent: boolean; childProfile?: ChildProfile }> {
+  public initForUser(userEmail: string): Promise<{ isParent: boolean; childProfile?: ChildProfile }> {
     const cleanEmail = userEmail.toLowerCase().trim();
+    if (this.initPromise && this.activeUserEmail === cleanEmail) {
+      return this.initPromise;
+    }
 
+    this.activeUserEmail = cleanEmail;
+    const promise = this.performInitForUser(cleanEmail).finally(() => {
+      if (this.initPromise === promise) {
+        this.initPromise = null;
+      }
+    });
+    this.initPromise = promise;
+    return promise;
+  }
+
+  private async performInitForUser(
+    cleanEmail: string
+  ): Promise<{ isParent: boolean; childProfile?: ChildProfile }> {
     if (!this.isConnected() || !db) {
       const localData = portfolioEngine.getFamilyData();
       const matchedChild = localData.profiles.find(
@@ -41,15 +80,30 @@ class FirestoreSyncService {
       return { isParent, childProfile: matchedChild };
     }
 
-    this.stopListening();
+    this.clearListeners();
 
     try {
       const familiesRef = collection(db, 'families');
-      const allFamiliesSnap = await getDocs(familiesRef);
+      const memberQuery = query(familiesRef, where('memberEmails', 'array-contains', cleanEmail));
+      const matchedSnap = await getDocs(memberQuery);
+
+      const candidateDocs = [...matchedSnap.docs];
+
+      // O(1) fallback for legacy parent family docs that don't yet have memberEmails
+      if (candidateDocs.length === 0) {
+        const legacyFamilyId = `fam_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        try {
+          const legacySnap = await getDoc(doc(db, 'families', legacyFamilyId));
+          if (legacySnap.exists()) {
+            candidateDocs.push(legacySnap as any);
+          }
+        } catch {
+          // Ignore if legacy doc does not exist or permission denied
+        }
+      }
 
       // 1. FIRST check if user is a registered Child in another parent's family
-      //    (Checking child membership first prevents any accidental orphan fam_<childEmail> doc from hijacking login as Parent!)
-      for (const famDoc of allFamiliesSnap.docs) {
+      for (const famDoc of candidateDocs) {
         const famData = famDoc.data() as Partial<FamilyData>;
         if (!famData.parentEmail) continue;
         if (famData.parentEmail.toLowerCase() === cleanEmail) continue;
@@ -83,7 +137,7 @@ class FirestoreSyncService {
       }
 
       // 2. SECOND check if user is a Parent of an existing family
-      const matchedParentDoc = allFamiliesSnap.docs.find((d) => {
+      const matchedParentDoc = candidateDocs.find((d) => {
         const famData = d.data() as Partial<FamilyData>;
         return famData.parentEmail?.toLowerCase() === cleanEmail;
       });
@@ -124,21 +178,26 @@ class FirestoreSyncService {
   private async createInitialFamily(familyId: string, parentEmail: string) {
     if (!db) return;
     const initialLocal = portfolioEngine.getFamilyData();
-    const familyDocRef = doc(db, 'families', familyId);
+    const memberEmails = buildMemberEmails(parentEmail, initialLocal.profiles);
+    const batch = writeBatch(db);
 
-    await setDoc(familyDocRef, {
+    const familyDocRef = doc(db, 'families', familyId);
+    batch.set(familyDocRef, {
       familyId,
       parentEmail,
       parentName: parentEmail.split('@')[0],
-      currencySymbol: '$',
+      memberEmails,
+      currencySymbol: initialLocal.currencySymbol || '$',
       createdAt: new Date().toISOString(),
       lastSync: new Date().toISOString(),
     });
 
     for (const p of initialLocal.profiles) {
       const childDocRef = doc(db, 'families', familyId, 'children', p.id);
-      await setDoc(childDocRef, p);
+      batch.set(childDocRef, stripUndefined(p));
     }
+
+    await batch.commit();
   }
 
   private startListening(familyId: string, childEmail?: string, childId?: string) {
@@ -185,8 +244,10 @@ class FirestoreSyncService {
       childrenQuery,
       (snapshot) => {
         const profiles: ChildProfile[] = snapshot.docs.map((d) => d.data() as ChildProfile);
-        const current = portfolioEngine.getFamilyData();
-        portfolioEngine.loadFamilyData({ ...current, profiles });
+        if (profiles.length > 0 || !snapshot.metadata.fromCache) {
+          const current = portfolioEngine.getFamilyData();
+          portfolioEngine.loadFamilyData({ ...current, profiles });
+        }
       },
       (err) => console.error('Children listener error:', err)
     );
@@ -224,51 +285,61 @@ class FirestoreSyncService {
     this.activeUnsubscribers.push(unsubFamily, unsubChildren, unsubLots, unsubTx);
   }
 
-  public stopListening() {
+  private clearListeners() {
     this.activeUnsubscribers.forEach((u) => u());
     this.activeUnsubscribers = [];
     this.knownTxIds.clear();
   }
 
-  public async syncChildUpdate(child: ChildProfile): Promise<void> {
-    if (!db || !this.currentFamilyId) return;
-    try {
-      const childDocRef = doc(db, 'families', this.currentFamilyId, 'children', child.id);
-      await setDoc(childDocRef, child, { merge: true });
-    } catch (e) {
-      console.warn('Failed to sync child update to Firestore:', e);
-    }
+  public stopListening() {
+    this.clearListeners();
+    this.currentFamilyId = null;
+    this.isCurrentUserParent = false;
+    this.currentChildId = null;
+    this.activeUserEmail = null;
+    this.initPromise = null;
   }
 
   public async deleteChild(childId: string): Promise<void> {
     if (!db || !this.currentFamilyId || !this.isCurrentUserParent) return;
-    try {
-      const childDocRef = doc(db, 'families', this.currentFamilyId, 'children', childId);
-      await deleteDoc(childDocRef);
-    } catch (e) {
-      console.warn('Failed to delete child from Firestore:', e);
-    }
-  }
+    const firestoreDb = db;
+    const famId = this.currentFamilyId;
 
-  public async syncBuyLot(lot: BuyLot): Promise<void> {
-    if (!db || !this.currentFamilyId) return;
-    try {
-      const lotDocRef = doc(db, 'families', this.currentFamilyId, 'buyLots', lot.id);
-      await setDoc(lotDocRef, lot);
-    } catch (e) {
-      console.warn('Failed to sync buy lot to Firestore:', e);
-    }
-  }
+    this.syncQueue = this.syncQueue.then(async () => {
+      try {
+        const batch = writeBatch(firestoreDb);
+        batch.delete(doc(firestoreDb, 'families', famId, 'children', childId));
 
-  public async syncTransaction(tx: TransactionRecord): Promise<void> {
-    if (!db || !this.currentFamilyId) return;
-    try {
-      const txDocRef = doc(db, 'families', this.currentFamilyId, 'transactions', tx.id);
-      await setDoc(txDocRef, tx);
-      this.knownTxIds.add(tx.id);
-    } catch (e) {
-      console.warn('Failed to sync transaction to Firestore:', e);
-    }
+        // Clean up orphaned buyLots and transactions for this child
+        const [lotsSnap, txSnap] = await Promise.all([
+          getDocs(query(collection(firestoreDb, 'families', famId, 'buyLots'), where('childId', '==', childId))),
+          getDocs(query(collection(firestoreDb, 'families', famId, 'transactions'), where('childId', '==', childId))),
+        ]);
+
+        lotsSnap.docs.forEach((d) => batch.delete(d.ref));
+        txSnap.docs.forEach((d) => batch.delete(d.ref));
+
+        const current = portfolioEngine.getFamilyData();
+        const nextRecurring = { ...(current.recurringDeposits || {}) };
+        delete nextRecurring[childId];
+
+        batch.set(
+          doc(firestoreDb, 'families', famId),
+          {
+            memberEmails: buildMemberEmails(current.parentEmail, current.profiles),
+            recurringDeposits: nextRecurring,
+            lastSync: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+
+        await batch.commit();
+      } catch (e) {
+        console.warn('Failed to delete child and related docs from Firestore:', e);
+      }
+    });
+
+    return this.syncQueue;
   }
 
   public async syncFamilyCurrency(currencySymbol: string): Promise<void> {
@@ -293,55 +364,90 @@ class FirestoreSyncService {
     }
   }
 
-  public async syncEntireFamily(family: FamilyData): Promise<void> {
-    if (!db || !this.currentFamilyId) return;
-    try {
-      if (this.isCurrentUserParent) {
-        const familyDocRef = doc(db, 'families', this.currentFamilyId);
-        await setDoc(
-          familyDocRef,
-          {
-            currencySymbol: family.currencySymbol || '$',
-            recurringDeposits: family.recurringDeposits || {},
-            lastSync: new Date().toISOString(),
-          },
-          { merge: true }
-        );
-        for (const p of family.profiles) {
-          await this.syncChildUpdate(p);
-        }
-        for (const lot of family.buyLots) {
-          await this.syncBuyLot(lot);
-        }
-        for (const tx of family.transactions) {
-          if (!this.knownTxIds.has(tx.id)) {
-            await this.syncTransaction(tx);
+  public syncEntireFamily(family: FamilyData): Promise<void> {
+    if (!db || !this.currentFamilyId) return Promise.resolve();
+    const firestoreDb = db;
+    const famId = this.currentFamilyId;
+
+    this.syncQueue = this.syncQueue.then(async () => {
+      try {
+        const batch = writeBatch(firestoreDb);
+        const newlySyncedTxIds: string[] = [];
+
+        if (this.isCurrentUserParent) {
+          const familyDocRef = doc(firestoreDb, 'families', famId);
+          batch.set(
+            familyDocRef,
+            {
+              currencySymbol: family.currencySymbol || '$',
+              recurringDeposits: family.recurringDeposits || {},
+              memberEmails: buildMemberEmails(family.parentEmail, family.profiles),
+              lastSync: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+
+          for (const p of family.profiles) {
+            batch.set(
+              doc(firestoreDb, 'families', famId, 'children', p.id),
+              stripUndefined(p),
+              { merge: true }
+            );
+          }
+
+          for (const lot of family.buyLots) {
+            batch.set(doc(firestoreDb, 'families', famId, 'buyLots', lot.id), stripUndefined(lot));
+          }
+
+          for (const tx of family.transactions) {
+            if (!this.knownTxIds.has(tx.id)) {
+              batch.set(
+                doc(firestoreDb, 'families', famId, 'transactions', tx.id),
+                stripUndefined(tx)
+              );
+              newlySyncedTxIds.push(tx.id);
+            }
+          }
+        } else if (this.currentChildId) {
+          // Child session: only update cashBalance on own profile, own lots, and newly created BUY/SELL transactions
+          const ownProfile = family.profiles.find((p) => p.id === this.currentChildId);
+          if (ownProfile) {
+            batch.update(doc(firestoreDb, 'families', famId, 'children', ownProfile.id), {
+              cashBalance: ownProfile.cashBalance,
+            });
+          }
+
+          for (const lot of family.buyLots) {
+            if (lot.childId === this.currentChildId) {
+              batch.set(doc(firestoreDb, 'families', famId, 'buyLots', lot.id), stripUndefined(lot));
+            }
+          }
+
+          for (const tx of family.transactions) {
+            if (
+              tx.childId === this.currentChildId &&
+              !this.knownTxIds.has(tx.id) &&
+              (tx.type === 'BUY_STOCK' || tx.type === 'SELL_STOCK')
+            ) {
+              batch.set(
+                doc(firestoreDb, 'families', famId, 'transactions', tx.id),
+                stripUndefined(tx)
+              );
+              newlySyncedTxIds.push(tx.id);
+            }
           }
         }
-      } else if (this.currentChildId) {
-        // Child session: only sync own profile, own lots, and newly created BUY/SELL transactions
-        const ownProfile = family.profiles.find((p) => p.id === this.currentChildId);
-        if (ownProfile) {
-          await this.syncChildUpdate(ownProfile);
+
+        await batch.commit();
+        for (const id of newlySyncedTxIds) {
+          this.knownTxIds.add(id);
         }
-        for (const lot of family.buyLots) {
-          if (lot.childId === this.currentChildId) {
-            await this.syncBuyLot(lot);
-          }
-        }
-        for (const tx of family.transactions) {
-          if (
-            tx.childId === this.currentChildId &&
-            !this.knownTxIds.has(tx.id) &&
-            (tx.type === 'BUY_STOCK' || tx.type === 'SELL_STOCK')
-          ) {
-            await this.syncTransaction(tx);
-          }
-        }
+      } catch (e) {
+        console.warn('Failed atomic family sync:', e);
       }
-    } catch (e) {
-      console.warn('Failed family sync:', e);
-    }
+    });
+
+    return this.syncQueue;
   }
 }
 
