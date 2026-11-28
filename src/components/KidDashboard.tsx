@@ -523,9 +523,13 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => {
+                onPointerDown={() => {
+                  ignoreStockClickUntilRef.current = Date.now() + 650;
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
                   soundService.playClick();
-                  ignoreStockClickUntilRef.current = Date.now() + 400;
+                  ignoreStockClickUntilRef.current = Date.now() + 650;
                   setSelectedCategory(cat.id);
                 }}
                 className={`p-3 rounded-2xl text-xs font-extrabold transition-colors border flex flex-col items-center justify-center gap-1.5 ${
@@ -628,6 +632,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (Date.now() < ignoreStockClickUntilRef.current) return;
                       soundService.playClick();
                       onSelectStock(stock.ticker);
                     }}
