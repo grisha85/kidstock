@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile, AccountStatus, AggregatedHolding, StockCategory } from '../types';
 import { marketService } from '../services/marketService';
@@ -123,6 +123,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
   const isHe = language === 'he';
   const [selectedCategory, setSelectedCategory] = useState<StockCategory>('gaming');
   const [expandedTickers, setExpandedTickers] = useState<Record<string, boolean>>({});
+  const ignoreStockClickUntilRef = useRef<number>(0);
 
   useEffect(() => {
     void marketService.refreshCategory(selectedCategory);
@@ -524,6 +525,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                 type="button"
                 onClick={() => {
                   soundService.playClick();
+                  ignoreStockClickUntilRef.current = Date.now() + 400;
                   setSelectedCategory(cat.id);
                 }}
                 className={`p-3 rounded-2xl text-xs font-extrabold transition-colors border flex flex-col items-center justify-center gap-1.5 ${
@@ -559,7 +561,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
         )}
 
         {/* Stocks Grid for the Selected Category */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 min-h-[380px] content-start">
           {categoryStocks.map((stock) => {
             const desc = isHe ? stock.kidDescription.he : stock.kidDescription.en;
             const dailyFmt = formatGainLoss(
@@ -571,6 +573,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
               <div
                 key={stock.ticker}
                 onClick={() => {
+                  if (Date.now() < ignoreStockClickUntilRef.current) return;
                   soundService.playClick();
                   onSelectStock(stock.ticker);
                 }}
