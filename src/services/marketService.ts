@@ -1,20 +1,160 @@
-import { StockInfo } from '../types';
-import { CURATED_STOCKS } from '../data/curatedStocks';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured } from '../config/firebase';
+import { StockInfo, VolatilityRating } from '../types';
+import { STOCK_CATALOG } from '../data/stockCatalog';
 
 export interface ChartPoint {
   timeLabel: string;
   price: number;
 }
 
+interface FirestoreStockDoc {
+  ticker?: string;
+  category?: string;
+  currentPrice?: number;
+  previousClose?: number;
+  dailyChange?: number;
+  dailyChangePercent?: number;
+  fiftyTwoWeekHigh?: number;
+  fiftyTwoWeekLow?: number;
+  peRatio?: number;
+  dividendYield?: number;
+  weeklyGrowthPercent?: number;
+  monthlyGrowthPercent?: number;
+  yearlyGrowthPercent?: number;
+  fiveYearGrowthPercent?: number;
+  volatility?: VolatilityRating;
+  updatedAt?: string;
+}
+
+interface CachedStockEntry extends FirestoreStockDoc {
+  fetchedAt: number;
+}
+
+const STOCKS_CACHE_KEY = 'kidstock_stocks_firestore_cache_v1';
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
 class MarketService {
   private stocks: Map<string, StockInfo> = new Map();
   private subscribers: Array<(stocks: StockInfo[]) => void> = [];
+  private cache: Record<string, CachedStockEntry> = {};
+  private inFlightCategories: Map<string, Promise<void>> = new Map();
+  private inFlightTickers: Map<string, Promise<void>> = new Map();
 
   constructor() {
-    // Initialize stock catalog
-    CURATED_STOCKS.forEach((stock) => {
-      this.stocks.set(stock.ticker, { ...stock });
+    this.loadCache();
+    STOCK_CATALOG.forEach((entry) => {
+      const cached = this.cache[entry.ticker];
+      const price = cached?.currentPrice || entry.fallbackPrice;
+      const prevClose = cached?.previousClose || entry.fallbackPrice;
+
+      this.stocks.set(entry.ticker, {
+        ticker: entry.ticker,
+        name: entry.name,
+        category: entry.category,
+        emoji: entry.emoji,
+        domain: entry.domain,
+        color: entry.color,
+        currentPrice: price,
+        previousClose: prevClose,
+        dailyChange: cached?.dailyChange ?? 0,
+        dailyChangePercent: cached?.dailyChangePercent ?? 0,
+        marketCap: 0,
+        marketCapCategory: 'giant',
+        peRatio: cached?.peRatio ?? 0,
+        dividendYield: cached?.dividendYield ?? 0,
+        volatility: cached?.volatility ?? entry.volatility,
+        sparkline: [prevClose, price],
+        kidDescription: entry.kidDescription,
+        howTheyMakeMoney: entry.howTheyMakeMoney,
+        fiftyTwoWeekHigh: cached?.fiftyTwoWeekHigh ?? Number((price * 1.15).toFixed(2)),
+        fiftyTwoWeekLow: cached?.fiftyTwoWeekLow ?? Number((price * 0.85).toFixed(2)),
+        weeklyGrowthPercent: cached?.weeklyGrowthPercent,
+        monthlyGrowthPercent: cached?.monthlyGrowthPercent,
+        yearlyGrowthPercent: cached?.yearlyGrowthPercent,
+        fiveYearGrowthPercent: cached?.fiveYearGrowthPercent,
+        isLiveQuote: Boolean(cached?.currentPrice),
+      });
     });
+  }
+
+  private loadCache(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(STOCKS_CACHE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, CachedStockEntry>;
+      if (parsed && typeof parsed === 'object') {
+        this.cache = parsed;
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+  }
+
+  private saveCache(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(STOCKS_CACHE_KEY, JSON.stringify(this.cache));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private notify(): void {
+    const all = this.getAllStocks();
+    this.subscribers.forEach((cb) => cb(all));
+  }
+
+  private applyRemoteDoc(ticker: string, data: FirestoreStockDoc): boolean {
+    const sym = ticker.toUpperCase();
+    const existing = this.stocks.get(sym);
+    if (!existing || !data.currentPrice || data.currentPrice <= 0) return false;
+
+    const currentPrice = Number(data.currentPrice.toFixed(2));
+    const previousClose = Number((data.previousClose ?? currentPrice).toFixed(2));
+    const dailyChange = Number((data.dailyChange ?? currentPrice - previousClose).toFixed(2));
+    const dailyChangePercent = Number(
+      (data.dailyChangePercent ?? (previousClose > 0 ? (dailyChange / previousClose) * 100 : 0)).toFixed(2)
+    );
+
+    this.cache[sym] = {
+      ...data,
+      ticker: sym,
+      currentPrice,
+      previousClose,
+      dailyChange,
+      dailyChangePercent,
+      fetchedAt: Date.now(),
+    };
+
+    this.stocks.set(sym, {
+      ...existing,
+      currentPrice,
+      previousClose,
+      dailyChange,
+      dailyChangePercent,
+      fiftyTwoWeekHigh: data.fiftyTwoWeekHigh ?? existing.fiftyTwoWeekHigh,
+      fiftyTwoWeekLow: data.fiftyTwoWeekLow ?? existing.fiftyTwoWeekLow,
+      peRatio: data.peRatio ?? existing.peRatio,
+      dividendYield: data.dividendYield ?? existing.dividendYield,
+      weeklyGrowthPercent: data.weeklyGrowthPercent ?? existing.weeklyGrowthPercent,
+      monthlyGrowthPercent: data.monthlyGrowthPercent ?? existing.monthlyGrowthPercent,
+      yearlyGrowthPercent: data.yearlyGrowthPercent ?? existing.yearlyGrowthPercent,
+      fiveYearGrowthPercent: data.fiveYearGrowthPercent ?? existing.fiveYearGrowthPercent,
+      volatility: data.volatility ?? existing.volatility,
+      sparkline: [previousClose, currentPrice],
+      isLiveQuote: true,
+    });
+    return true;
   }
 
   public getAllStocks(): StockInfo[] {
@@ -25,12 +165,11 @@ class MarketService {
     return this.stocks.get(ticker.toUpperCase());
   }
 
-  public searchStocks(query: string, category?: string): StockInfo[] {
-    const q = query.trim().toLowerCase();
+  public searchStocks(queryStr: string, category?: string): StockInfo[] {
+    const q = queryStr.trim().toLowerCase();
     return this.getAllStocks().filter((stock) => {
       const matchesCategory = !category || category === 'all' || stock.category === category;
       if (!matchesCategory) return false;
-
       if (!q) return true;
       return (
         stock.ticker.toLowerCase().includes(q) ||
@@ -53,8 +192,113 @@ class MarketService {
   }
 
   /**
-   * Generates realistic chart history points based on chosen timeframe
+   * Targeted Firestore query: loads only stocks in the active category.
    */
+  public async refreshCategory(category: string): Promise<void> {
+    if (!isFirebaseConfigured() || !db) return;
+
+    const categoryStocks = this.getStocksByCategory(category);
+    const allFresh =
+      categoryStocks.length > 0 &&
+      categoryStocks.every((s) => {
+        const c = this.cache[s.ticker];
+        return c && Date.now() - c.fetchedAt < CACHE_TTL_MS;
+      });
+    if (allFresh) return;
+
+    const existing = this.inFlightCategories.get(category);
+    if (existing) return existing;
+
+    const task = (async () => {
+      try {
+        const q = query(collection(db, 'stocks'), where('category', '==', category));
+        const snap = await getDocs(q);
+        let changed = false;
+        snap.docs.forEach((d) => {
+          if (this.applyRemoteDoc(d.id, d.data() as FirestoreStockDoc)) {
+            changed = true;
+          }
+        });
+        if (changed) {
+          this.saveCache();
+          this.notify();
+        }
+      } catch (err) {
+        console.warn(`Failed to load Firestore stocks for category ${category}:`, err);
+      } finally {
+        this.inFlightCategories.delete(category);
+      }
+    })();
+
+    this.inFlightCategories.set(category, task);
+    return task;
+  }
+
+  /**
+   * Targeted Firestore query: loads only the specific tickers requested (e.g. owned holdings).
+   */
+  public async refreshTickers(tickers: string[]): Promise<void> {
+    if (!isFirebaseConfigured() || !db) return;
+
+    const stale = Array.from(new Set(tickers.map((t) => t.toUpperCase()))).filter((sym) => {
+      const c = this.cache[sym];
+      return !c || Date.now() - c.fetchedAt >= CACHE_TTL_MS;
+    });
+    if (stale.length === 0) return;
+
+    // Firestore `in` query supports up to 30 document IDs per batch
+    for (let i = 0; i < stale.length; i += 30) {
+      const chunk = stale.slice(i, i + 30);
+      try {
+        const q = query(collection(db, 'stocks'), where(documentId(), 'in', chunk));
+        const snap = await getDocs(q);
+        let changed = false;
+        snap.docs.forEach((d) => {
+          if (this.applyRemoteDoc(d.id, d.data() as FirestoreStockDoc)) {
+            changed = true;
+          }
+        });
+        if (changed) {
+          this.saveCache();
+          this.notify();
+        }
+      } catch (err) {
+        console.warn('Failed to load Firestore tickers batch:', err);
+      }
+    }
+  }
+
+  /**
+   * Targeted Firestore single-document read for the opened stock modal.
+   */
+  public async fetchStockDetails(ticker: string): Promise<void> {
+    if (!isFirebaseConfigured() || !db) return;
+
+    const sym = ticker.toUpperCase();
+    const c = this.cache[sym];
+    if (c && Date.now() - c.fetchedAt < CACHE_TTL_MS) return;
+
+    const existing = this.inFlightTickers.get(sym);
+    if (existing) return existing;
+
+    const task = (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'stocks', sym));
+        if (snap.exists() && this.applyRemoteDoc(snap.id, snap.data() as FirestoreStockDoc)) {
+          this.saveCache();
+          this.notify();
+        }
+      } catch (err) {
+        console.warn(`Failed to load Firestore stock ${sym}:`, err);
+      } finally {
+        this.inFlightTickers.delete(sym);
+      }
+    })();
+
+    this.inFlightTickers.set(sym, task);
+    return task;
+  }
+
   public getChartData(ticker: string, timeframe: '1D' | '1W' | '1M' | '1Y' | '5Y'): ChartPoint[] {
     const stock = this.getStock(ticker);
     if (!stock) return [];
@@ -62,13 +306,8 @@ class MarketService {
     const basePrice = stock.currentPrice;
     const points: ChartPoint[] = [];
 
-    let count = 20;
-    let volatility = 0.015;
-
     switch (timeframe) {
       case '1D': {
-        count = 14;
-        volatility = 0.008;
         const times = [
           '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
           '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM',
@@ -79,7 +318,7 @@ class MarketService {
           if (i === times.length - 1) {
             points.push({ timeLabel: time, price: basePrice });
           } else {
-            const shift = (Math.sin(i * 0.8) + (Math.random() - 0.48)) * curr * volatility;
+            const shift = Math.sin(i * 0.8) * curr * 0.004;
             curr = Math.max(0.5, curr + shift);
             points.push({ timeLabel: time, price: Number(curr.toFixed(2)) });
           }
@@ -89,46 +328,30 @@ class MarketService {
 
       case '1W': {
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-        let curr = basePrice * (1 - (stock.dailyChangePercent / 100) * 2);
+        const start = basePrice / (1 + (stock.weeklyGrowthPercent ?? stock.dailyChangePercent) / 100);
         days.forEach((day, i) => {
-          if (i === days.length - 1) {
-            points.push({ timeLabel: day, price: basePrice });
-          } else {
-            const shift = (Math.sin(i * 1.2) + (Math.random() - 0.45)) * curr * 0.02;
-            curr = Math.max(0.5, curr + shift);
-            points.push({ timeLabel: day, price: Number(curr.toFixed(2)) });
-          }
+          const p = i === days.length - 1 ? basePrice : start + ((basePrice - start) * i) / (days.length - 1);
+          points.push({ timeLabel: day, price: Number(p.toFixed(2)) });
         });
         return points;
       }
 
       case '1M': {
-        count = 12;
-        volatility = 0.035;
-        let curr = basePrice * 0.94;
+        const count = 12;
+        const start = basePrice / (1 + (stock.monthlyGrowthPercent ?? 3) / 100);
         for (let i = 0; i < count; i++) {
-          if (i === count - 1) {
-            points.push({ timeLabel: `Day ${i * 2 + 1}`, price: basePrice });
-          } else {
-            const shift = (Math.sin(i * 0.9) + (Math.random() - 0.46)) * curr * volatility;
-            curr = Math.max(0.5, curr + shift);
-            points.push({ timeLabel: `Day ${i * 2 + 1}`, price: Number(curr.toFixed(2)) });
-          }
+          const p = i === count - 1 ? basePrice : start + ((basePrice - start) * i) / (count - 1);
+          points.push({ timeLabel: `Day ${i * 2 + 1}`, price: Number(p.toFixed(2)) });
         }
         return points;
       }
 
       case '1Y': {
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        let curr = stock.fiftyTwoWeekLow + (stock.fiftyTwoWeekHigh - stock.fiftyTwoWeekLow) * 0.3;
+        const start = stock.fiftyTwoWeekLow + (stock.fiftyTwoWeekHigh - stock.fiftyTwoWeekLow) * 0.3;
         months.forEach((m, i) => {
-          if (i === months.length - 1) {
-            points.push({ timeLabel: m, price: basePrice });
-          } else {
-            const shift = (Math.sin(i * 0.7) + (Math.random() - 0.42)) * curr * 0.06;
-            curr = Math.max(stock.fiftyTwoWeekLow, Math.min(stock.fiftyTwoWeekHigh, curr + shift));
-            points.push({ timeLabel: m, price: Number(curr.toFixed(2)) });
-          }
+          const p = i === months.length - 1 ? basePrice : start + ((basePrice - start) * i) / (months.length - 1);
+          points.push({ timeLabel: m, price: Number(p.toFixed(2)) });
         });
         return points;
       }
@@ -140,7 +363,7 @@ class MarketService {
           if (i === years.length - 1) {
             points.push({ timeLabel: yr, price: basePrice });
           } else {
-            curr = curr * (1 + 0.15 + (Math.random() - 0.4) * 0.1);
+            curr = curr * 1.15;
             points.push({ timeLabel: yr, price: Number(curr.toFixed(2)) });
           }
         });
@@ -148,11 +371,6 @@ class MarketService {
       }
     }
   }
-
-  /**
-   * Live simulation engine: gently fluctuates prices every 5 seconds
-   * so kids can watch the live green/red tickers change!
-   */
 }
 
 export const marketService = new MarketService();

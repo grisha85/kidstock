@@ -61,6 +61,25 @@ service cloud.firestore {
     //   - postBalance: number (required, >= 0)
     //   - note: string (optional, <= 500 chars)
     //
+    // Collection: stocks (read-only market data synced by Admin SDK / service account)
+    // Document ID: ticker (e.g., "AAPL")
+    // Fields:
+    //   - ticker: string (required)
+    //   - category: string (required)
+    //   - currentPrice: number (required)
+    //   - previousClose: number (required)
+    //   - dailyChange: number (required)
+    //   - dailyChangePercent: number (required)
+    //   - fiftyTwoWeekHigh: number (optional)
+    //   - fiftyTwoWeekLow: number (optional)
+    //   - peRatio: number (optional)
+    //   - dividendYield: number (optional)
+    //   - weeklyGrowthPercent: number (optional)
+    //   - monthlyGrowthPercent: number (optional)
+    //   - yearlyGrowthPercent: number (optional)
+    //   - volatility: string (optional, 'turtle' | 'dolphin' | 'cheetah')
+    //   - updatedAt: string (required, ISO 8601)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -332,6 +351,12 @@ service cloud.firestore {
 
         allow delete: if isParent(familyId);
       }
+    }
+
+    // Normalized Market Data (Read-only for authenticated users; written via Admin SDK / service account)
+    match /stocks/{ticker} {
+      allow read: if isAuthenticated();
+      allow write: if false;
     }
 
     // Default deny all other paths

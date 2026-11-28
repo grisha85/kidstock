@@ -130,6 +130,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                     <th className="py-2.5 px-3">{t.history.date}</th>
                     <th className="py-2.5 px-3">{t.history.type}</th>
                     <th className="py-2.5 px-3">{t.history.asset}</th>
+                    <th className="py-2.5 px-3 text-right">Share Price</th>
                     <th className="py-2.5 px-3">{t.history.details}</th>
                     <th className="py-2.5 px-3 text-right">{t.history.amount}</th>
                     <th className="py-2.5 px-3 text-right">{t.history.balanceAfter}</th>
@@ -195,6 +196,9 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                           ) : (
                             <span className="text-slate-500">CASH</span>
                           )}
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold text-slate-800 whitespace-nowrap">
+                          {tx.pricePerShare !== undefined ? formatCurrency(tx.pricePerShare) : '—'}
                         </td>
                         <td className="py-3 px-3 text-slate-600 max-w-xs truncate">
                           {tx.note}

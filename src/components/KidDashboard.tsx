@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile, AccountStatus, AggregatedHolding, StockCategory } from '../types';
 import { marketService } from '../services/marketService';
@@ -123,6 +123,17 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
   const isHe = language === 'he';
   const [selectedCategory, setSelectedCategory] = useState<StockCategory>('gaming');
   const [expandedTickers, setExpandedTickers] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    void marketService.refreshCategory(selectedCategory);
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    const ownedTickers = holdings.map((h) => h.ticker);
+    if (ownedTickers.length > 0) {
+      void marketService.refreshTickers(ownedTickers);
+    }
+  }, [holdings.length]);
 
   const toggleExpand = (ticker: string) => {
     soundService.playClick();
@@ -448,7 +459,10 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                                       : `Batch #${h.lots.length - idx}`}
                                   </span>
                                   <span className="text-[11px] text-slate-400">
-                                    {new Date(lot.buyDate).toLocaleDateString()}
+                                    {new Date(lot.buyDate).toLocaleDateString()} •{' '}
+                                    <span className="font-semibold text-slate-600">
+                                      {isHe ? 'מחיר קנייה' : 'Buy @'} {formatCurrency(lot.buyPrice)}
+                                    </span>
                                   </span>
                                 </div>
                               </div>

@@ -21,7 +21,12 @@ interface StockDetailModalProps {
   child: ChildProfile;
   holdings: AggregatedHolding[];
   onClose: () => void;
-  onTradeComplete: (trade?: { action: 'buy' | 'sell'; stockName: string; amount: number }) => void;
+  onTradeComplete: (trade?: {
+    action: 'buy' | 'sell';
+    stockName: string;
+    amount: number;
+    pricePerShare?: number;
+  }) => void;
 }
 
 interface TradeFeedbackDetails {
@@ -48,6 +53,10 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   const [sellAllMode, setSellAllMode] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [feedbackMsg, setFeedbackMsg] = useState<TradeFeedbackDetails | null>(null);
+
+  useEffect(() => {
+    void marketService.fetchStockDetails(ticker);
+  }, [ticker]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -114,6 +123,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
         action: 'buy',
         stockName: stock.name,
         amount: buyAmount,
+        pricePerShare: stock.currentPrice,
       });
       onClose();
     } else {
@@ -150,6 +160,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
         action: 'sell',
         stockName: stock.name,
         amount: sellAllMode ? (result.proceeds ?? sellAmount) : sellAmount,
+        pricePerShare: stock.currentPrice,
       });
       onClose();
     } else {
@@ -450,15 +461,26 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                 ))}
               </div>
 
-              {/* Remaining Cash Notice */}
-              {buyAmount > 0 && (
-                <div className="text-xs text-center text-slate-500">
-                  {isHe ? 'יישאר לך בקופת החיסכון: ' : 'You will have remaining: '}
-                  <strong className={remainingCash >= 0 ? 'text-slate-800' : 'text-rose-600'}>
-                    {formatCurrency(remainingCash)}
-                  </strong>
-                </div>
-              )}
+              {/* Buy Price & Remaining Cash Notice */}
+              <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                <span>
+                  {isHe ? 'מחיר קנייה למניה:' : 'Buy Price:'}{' '}
+                  <strong className="text-slate-900">{formatCurrency(stock.currentPrice)}</strong>
+                  {buyAmount > 0 && stock.currentPrice > 0 && (
+                    <span className="text-slate-400 ml-1.5 rtl:ml-0 rtl:mr-1.5">
+                      ({(buyAmount / stock.currentPrice).toFixed(4)} {isHe ? 'מניות' : 'shares'})
+                    </span>
+                  )}
+                </span>
+                {buyAmount > 0 && (
+                  <span>
+                    {isHe ? 'יישאר בקופה:' : 'Remaining:'}{' '}
+                    <strong className={remainingCash >= 0 ? 'text-slate-800' : 'text-rose-600'}>
+                      {formatCurrency(remainingCash)}
+                    </strong>
+                  </span>
+                )}
+              </div>
 
               {/* Big Buy Button */}
               <button
@@ -529,6 +551,21 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
                 </div>
               </div>
 
+              <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                <span>
+                  {isHe ? 'מחיר מכירה למניה:' : 'Sell Price:'}{' '}
+                  <strong className="text-slate-900">{formatCurrency(stock.currentPrice)}</strong>
+                </span>
+                {(sellAllMode || sellAmount > 0) && stock.currentPrice > 0 && (
+                  <span className="text-slate-500">
+                    {isHe ? 'מניות למכירה:' : 'Shares:'}{' '}
+                    <strong className="text-slate-900">
+                      {(sellAllMode ? ownedShares : sellAmount / stock.currentPrice).toFixed(4)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+
               <button
                 onClick={handleExecuteSell}
                 disabled={(!canSell && !sellAllMode) || isSubmitting}
@@ -545,6 +582,74 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* 9. Per-Stock Transaction History */}
+        {(() => {
+          const stockTransactions = portfolioEngine
+            .getTransactions(child.id)
+            .filter((tx) => tx.ticker === stock.ticker);
+          if (stockTransactions.length === 0) return null;
+
+          return (
+            <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                  {isHe
+                    ? `העסקאות שלך במניית ${stock.ticker}`
+                    : `Your ${stock.ticker} Transactions`}
+                </span>
+                <span className="text-[11px] font-bold text-slate-400">
+                  {stockTransactions.length}
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {stockTransactions.map((tx) => {
+                  const isBuyTx = tx.type === 'BUY_STOCK';
+                  return (
+                    <div
+                      key={tx.id}
+                      className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold text-[10px] border ${
+                            isBuyTx
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-purple-50 text-purple-700 border-purple-200'
+                          }`}
+                        >
+                          {isBuyTx ? (isHe ? 'קנייה' : 'Buy') : (isHe ? 'מכירה' : 'Sell')}
+                        </span>
+                        <span className="text-slate-500">
+                          {new Date(tx.timestamp).toLocaleDateString([], {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
+                        {tx.pricePerShare !== undefined && (
+                          <span className="font-bold text-slate-700">
+                            @ {formatCurrency(tx.pricePerShare)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 font-bold">
+                        {tx.shares !== undefined && (
+                          <span className="text-slate-500">
+                            {tx.shares.toFixed(4)} {isHe ? 'מניות' : 'sh'}
+                          </span>
+                        )}
+                        <span className={isBuyTx ? 'text-slate-900' : 'text-emerald-600'}>
+                          {tx.totalAmount >= 0 ? '+' : ''}
+                          {formatCurrency(tx.totalAmount)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   </div>

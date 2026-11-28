@@ -46,7 +46,11 @@ export interface StockInfo {
   watchOut?: LocalizedText;
   famousProducts?: LocalizedText[];
   pastBehavior?: StockPastBehavior;
+  weeklyGrowthPercent?: number;
+  monthlyGrowthPercent?: number;
   yearlyGrowthPercent?: number;
+  fiveYearGrowthPercent?: number;
+  isLiveQuote?: boolean;
   fiftyTwoWeekHigh: number;
   fiftyTwoWeekLow: number;
 }

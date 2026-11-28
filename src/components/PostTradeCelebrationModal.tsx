@@ -8,6 +8,7 @@ export interface TradeLessonInfo {
   action: 'buy' | 'sell';
   stockName: string;
   amount: number;
+  pricePerShare?: number;
 }
 
 interface PostTradeCelebrationModalProps {
@@ -58,6 +59,15 @@ export const PostTradeCelebrationModal: React.FC<PostTradeCelebrationModalProps>
                   ? `מכרת מניות ${trade.stockName} ב-${formatCurrency(trade.amount)}`
                   : `Sold ${formatCurrency(trade.amount)} of ${trade.stockName}`}
             </h3>
+            {trade.pricePerShare !== undefined && (
+              <span className="text-xs font-bold text-slate-500 mt-0.5 block">
+                {isBuy
+                  ? (isHe ? 'מחיר קנייה:' : 'Buy Price:')
+                  : (isHe ? 'מחיר מכירה:' : 'Sell Price:')}{' '}
+                <strong className="text-slate-800">{formatCurrency(trade.pricePerShare)}</strong>
+                {isHe ? ' למניה' : ' / share'}
+              </span>
+            )}
           </div>
         </div>
 
