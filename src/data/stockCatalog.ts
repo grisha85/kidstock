@@ -541,20 +541,20 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     }
   },
   {
-    "ticker": "SKX",
-    "name": "Skechers",
+    "ticker": "BIRK",
+    "name": "Birkenstock",
     "category": "fashion",
-    "emoji": "👟",
-    "domain": "",
+    "emoji": "🩴",
+    "domain": "birkenstock.com",
     "color": "#002B49",
     "volatility": "dolphin",
     "kidDescription": {
-      "en": "Light-up shoes that flash when you step, and easy slip-in sneakers.",
-      "he": "נעליים מאירות שמהבהבות בכל צעד ונעליים קלות לנעילה בלי ידיים."
+      "en": "Iconic cork-sole sandals and clogs worn worldwide.",
+      "he": "סנדלי השעם וכפכפי הבוסטון המפורסמים שננעלים בכל העולם."
     },
     "howTheyMakeMoney": {
-      "en": "Selling comfortable everyday sneakers for kids and parents.",
-      "he": "מכירת נעליים נוחות במחירים טובים לילדים ולהורים."
+      "en": "Designing and selling durable footwear and sandals globally.",
+      "he": "עיצוב ומכירת נעליים וסנדלים איכותיים ברחבי העולם."
     }
   },
   {
@@ -660,20 +660,20 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     }
   },
   {
-    "ticker": "WBD",
-    "name": "Warner Bros (Harry Potter)",
+    "ticker": "ROKU",
+    "name": "Roku",
     "category": "movies",
-    "emoji": "🧙",
-    "domain": "",
-    "color": "#002B66",
+    "emoji": "📺",
+    "domain": "roku.com",
+    "color": "#6C3C97",
     "volatility": "cheetah",
     "kidDescription": {
-      "en": "The magic world of Harry Potter, Batman, Superman, and Looney Tunes.",
-      "he": "עולם הקסמים של הארי פוטר, באטמן, סופרמן ובאגס באני."
+      "en": "Smart TV streaming sticks and operating system for watching apps on TV.",
+      "he": "מערכת הסטרימינג והממירים החכמים לצפייה באפליקציות בטלוויזיה."
     },
     "howTheyMakeMoney": {
-      "en": "Movie theater tickets and magical Harry Potter games.",
-      "he": "כרטיסים לסרטי קולנוע ומשחקי הארי פוטר."
+      "en": "Selling streaming TV players and showing ads on The Roku Channel.",
+      "he": "מכירת מכשירי סטרימינג והצגת פרסומות בערוצי הצפייה החינמיים."
     }
   },
   {
