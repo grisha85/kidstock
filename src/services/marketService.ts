@@ -42,7 +42,7 @@ interface CachedStockEntry extends FirestoreStockDoc {
   fetchedAt: number;
 }
 
-const STOCKS_CACHE_KEY = 'kidstock_stocks_firestore_cache_v1';
+const STOCKS_CACHE_KEY = 'kidstock_stocks_firestore_cache_v2';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 class MarketService {
@@ -265,7 +265,7 @@ class MarketService {
 
     const stale = Array.from(new Set(tickers.map((t) => t.toUpperCase()))).filter((sym) => {
       const c = this.cache[sym];
-      return !c || Date.now() - c.fetchedAt >= CACHE_TTL_MS;
+      return !c || !c.history1M || Date.now() - c.fetchedAt >= CACHE_TTL_MS;
     });
     if (stale.length === 0) return;
 
@@ -299,7 +299,7 @@ class MarketService {
 
     const sym = ticker.toUpperCase();
     const c = this.cache[sym];
-    if (c && Date.now() - c.fetchedAt < CACHE_TTL_MS) return;
+    if (c && c.history1M && Date.now() - c.fetchedAt < CACHE_TTL_MS) return;
 
     const existing = this.inFlightTickers.get(sym);
     if (existing) return existing;
