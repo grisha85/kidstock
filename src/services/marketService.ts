@@ -33,6 +33,7 @@ interface FirestoreStockDoc {
   sixMonthGrowthPercent?: number;
   yearlyGrowthPercent?: number;
   ytdGrowthPercent?: number;
+  history1M?: Array<{ d: string; p: number }>;
   volatility?: VolatilityRating;
   updatedAt?: string;
 }
@@ -85,6 +86,7 @@ class MarketService {
         sixMonthGrowthPercent: cached?.sixMonthGrowthPercent,
         yearlyGrowthPercent: cached?.yearlyGrowthPercent,
         ytdGrowthPercent: cached?.ytdGrowthPercent,
+        history1M: cached?.history1M,
         isLiveQuote: Boolean(cached?.currentPrice && cached.currentPrice > 0),
       });
     });
@@ -156,6 +158,7 @@ class MarketService {
       sixMonthGrowthPercent: data.sixMonthGrowthPercent ?? existing.sixMonthGrowthPercent,
       yearlyGrowthPercent: data.yearlyGrowthPercent ?? existing.yearlyGrowthPercent,
       ytdGrowthPercent: data.ytdGrowthPercent ?? existing.ytdGrowthPercent,
+      history1M: data.history1M ?? existing.history1M,
       volatility: data.volatility ?? existing.volatility,
       sparkline: [previousClose, currentPrice],
       isLiveQuote: true,

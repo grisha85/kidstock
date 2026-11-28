@@ -9,7 +9,7 @@ const CATALOG_PATH = path.resolve(__dirname, '../src/data/stockCatalog.ts');
 function parseCatalogEntries() {
   const source = fs.readFileSync(CATALOG_PATH, 'utf8');
   const entries = [];
-  const regex = /ticker:\s*'([A-Z0-9.-]+)'[\s\S]*?category:\s*'([a-z]+)'/g;
+  const regex = /"ticker":\s*"([A-Z0-9.-]+)"[\s\S]*?"category":\s*"([a-z]+)"/g;
   let match;
   while ((match = regex.exec(source)) !== null) {
     entries.push({ ticker: match[1], category: match[2] });
@@ -63,6 +63,20 @@ function toFirestoreField(value) {
   if (typeof value === 'string') return { stringValue: value };
   if (typeof value === 'number' && Number.isFinite(value)) return { doubleValue: value };
   if (typeof value === 'boolean') return { booleanValue: value };
+  if (Array.isArray(value)) {
+    return {
+      arrayValue: {
+        values: value
+          .map((item) => {
+            if (item && typeof item === 'object') {
+              return { mapValue: { fields: toFirestoreFields(item) } };
+            }
+            return toFirestoreField(item);
+          })
+          .filter(Boolean),
+      },
+    };
+  }
   return null;
 }
 
@@ -78,10 +92,37 @@ function toFirestoreFields(obj) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function fetchYahoo1MHistory(symbol) {
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1mo&interval=1d`,
+      { headers: { 'User-Agent': 'Mozilla/5.0' } }
+    );
+    if (!res.ok) return undefined;
+    const json = await res.json();
+    const result = json?.chart?.result?.[0];
+    const timestamps = result?.timestamp || [];
+    const closes = result?.indicators?.quote?.[0]?.close || [];
+    const points = [];
+    for (let i = 0; i < timestamps.length; i++) {
+      const price = closes[i];
+      if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+        const dt = new Date(timestamps[i] * 1000);
+        const label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        points.push({ d: label, p: Number(price.toFixed(2)) });
+      }
+    }
+    return points.length >= 2 ? points : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchFinnhubStock(symbol, category, apiKey) {
-  const [quoteRes, metricRes] = await Promise.all([
+  const [quoteRes, metricRes, history1M] = await Promise.all([
     fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(apiKey)}`),
     fetch(`https://finnhub.io/api/v1/stock/metric?symbol=${encodeURIComponent(symbol)}&metric=all&token=${encodeURIComponent(apiKey)}`),
+    fetchYahoo1MHistory(symbol),
   ]);
 
   if (!quoteRes.ok) {
@@ -138,11 +179,13 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
         ? Number(m['5DayPriceReturnDaily'].toFixed(1))
         : undefined,
     monthlyGrowthPercent:
-      typeof m.monthToDatePriceReturnDaily === 'number'
-        ? Number(m.monthToDatePriceReturnDaily.toFixed(1))
-        : typeof m['13WeekPriceReturnDaily'] === 'number'
-          ? Number((m['13WeekPriceReturnDaily'] / 3).toFixed(1))
-          : undefined,
+      history1M && history1M.length >= 2 && history1M[0].p > 0
+        ? Number((((currentPrice - history1M[0].p) / history1M[0].p) * 100).toFixed(1))
+        : typeof m.monthToDatePriceReturnDaily === 'number'
+          ? Number(m.monthToDatePriceReturnDaily.toFixed(1))
+          : typeof m['13WeekPriceReturnDaily'] === 'number'
+            ? Number((m['13WeekPriceReturnDaily'] / 3).toFixed(1))
+            : undefined,
     threeMonthGrowthPercent:
       typeof m['13WeekPriceReturnDaily'] === 'number'
         ? Number(m['13WeekPriceReturnDaily'].toFixed(1))
@@ -159,6 +202,7 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
       typeof m.yearToDatePriceReturnDaily === 'number'
         ? Number(m.yearToDatePriceReturnDaily.toFixed(1))
         : undefined,
+    history1M,
     volatility,
     updatedAt: new Date().toISOString(),
   };
@@ -191,8 +235,8 @@ async function main() {
       });
       console.log(`  ✓ ${ticker}: $${docData.currentPrice} (${docData.dailyChangePercent >= 0 ? '+' : ''}${docData.dailyChangePercent}%)`);
     }
-    // Gentle pacing (~13 calls/sec max) to stay well within Finnhub free-tier limits
-    await sleep(150);
+    // Finnhub free tier allows 60 req/min (~2 calls per stock -> 2.1s delay = ~57 calls/min)
+    await sleep(2100);
   }
 
   if (writes.length === 0) {

@@ -52,6 +52,7 @@ export interface StockInfo {
   sixMonthGrowthPercent?: number;
   yearlyGrowthPercent?: number;
   ytdGrowthPercent?: number;
+  history1M?: Array<{ d: string; p: number }>;
   isLiveQuote?: boolean;
   fiftyTwoWeekHigh: number;
   fiftyTwoWeekLow: number;

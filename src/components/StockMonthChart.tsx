@@ -18,9 +18,17 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
   const { language } = useLanguage();
   const isHe = language === 'he';
 
-  // Build points strictly from real Finnhub price & return metrics (zero synthetic sine waves)
+  // Prefer real 1M daily closing history; fall back to Finnhub return milestones
   const points: ChartPoint[] = useMemo(() => {
     if (stock.currentPrice <= 0) return [];
+
+    if (stock.history1M && stock.history1M.length >= 2) {
+      return stock.history1M.map((pt, idx) => ({
+        index: idx,
+        dateLabel: idx === stock.history1M!.length - 1 ? (isHe ? 'היום' : 'Today') : pt.d,
+        price: idx === stock.history1M!.length - 1 ? stock.currentPrice : pt.p,
+      }));
+    }
 
     const rawPoints: Array<{ label: string; price: number }> = [];
     const fromReturn = (pct?: number): number | null => {
@@ -56,6 +64,7 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
   }, [
     stock.currentPrice,
     stock.previousClose,
+    stock.history1M,
     stock.weeklyGrowthPercent,
     stock.monthlyGrowthPercent,
     stock.threeMonthGrowthPercent,
@@ -107,7 +116,9 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
         <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
           <Calendar className="w-4 h-4 text-blue-500" />
           <span>
-            {isHe ? 'ביצועי מניה (נתוני Finnhub):' : 'Finnhub Price & Return History:'}
+            {stock.history1M && stock.history1M.length >= 2
+              ? (isHe ? 'ביצועי חודש אחרון (1M):' : 'Last Month Performance (1M):')
+              : (isHe ? 'ביצועי מניה (נתוני Finnhub):' : 'Finnhub Price & Return History:')}
           </span>
         </div>
 
