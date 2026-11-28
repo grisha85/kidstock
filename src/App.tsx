@@ -3,6 +3,7 @@ import { portfolioEngine } from './services/portfolioEngine';
 import { marketService } from './services/marketService';
 import { firebaseAuthService, AuthSessionUser } from './services/firebaseAuthService';
 import { firestoreSyncService } from './services/firestoreSyncService';
+import { trackEvent } from './config/firebase';
 import { FamilyData, ChildProfile, AggregatedHolding, AccountStatus } from './types';
 
 import { Header } from './components/Header';
@@ -47,12 +48,14 @@ export const App: React.FC = () => {
     localStorage.setItem('kidstock_tutorial_clicked', 'true');
     setHasClickedTutorial(true);
     setIsHowItWorksOpen(true);
+    trackEvent('open_tutorial');
   };
 
   const handleStartTour = () => {
     localStorage.setItem('kidstock_tutorial_clicked', 'true');
     setHasClickedTutorial(true);
     setIsLiveTourActive(true);
+    trackEvent('start_tour');
   };
 
   const handleDismissTour = () => {
@@ -69,6 +72,7 @@ export const App: React.FC = () => {
         const parentDemo = Boolean(user.isParent);
         setIsParentUser(parentDemo);
         portfolioEngine.setParentAuthorized(parentDemo);
+        trackEvent('login', { role: parentDemo ? 'parent' : 'child', demo: true });
         if (!parentDemo) {
           setIsParentPortalOpen(false);
         }
@@ -99,6 +103,9 @@ export const App: React.FC = () => {
           setIsParentUser(res.isParent);
           portfolioEngine.setParentAuthorized(res.isParent);
           setSyncError(res.error || null);
+          if (!res.error) {
+            trackEvent('login', { role: res.isParent ? 'parent' : 'child', demo: false });
+          }
           if (res.childProfile) {
             setCurrentChildId(res.childProfile.id);
             setIsParentPortalOpen(false);
@@ -177,7 +184,10 @@ export const App: React.FC = () => {
         profiles={familyData.profiles}
         onSelectChild={(id) => setCurrentChildId(id)}
         onOpenParentPortal={() => {
-          if (isParentUser) setIsParentPortalOpen(true);
+          if (isParentUser) {
+            setIsParentPortalOpen(true);
+            trackEvent('open_parent_portal');
+          }
         }}
         isParentUser={isParentUser}
         isParentMode={isParentPortalOpen && isParentUser}
@@ -265,6 +275,10 @@ export const App: React.FC = () => {
             setFamilyData(portfolioEngine.getFamilyData());
             if (trade) {
               setCompletedTrade(trade);
+              trackEvent(trade.action === 'buy' ? 'buy_stock' : 'sell_stock', {
+                stock: trade.stockName,
+                amount: Math.round(trade.amount * 100) / 100,
+              });
             }
           }}
         />
