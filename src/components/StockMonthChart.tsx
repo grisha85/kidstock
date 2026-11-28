@@ -87,8 +87,10 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
 
   const firstPrice = points[0].price;
   const isOverallPositive = stock.currentPrice >= firstPrice;
-  const activeDiff = activePoint.price - firstPrice;
-  const activeDiffPct = firstPrice > 0 ? (activeDiff / firstPrice) * 100 : 0;
+  const hasPrevDay = resolvedIdx > 0;
+  const prevDayPrice = hasPrevDay ? points[resolvedIdx - 1].price : activePoint.price;
+  const activeDiff = activePoint.price - prevDayPrice;
+  const activeDiffPct = prevDayPrice > 0 ? (activeDiff / prevDayPrice) * 100 : 0;
   const activeFmt = formatGainLoss(activeDiff, activeDiffPct);
 
   const svgW = 640;
@@ -125,9 +127,11 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
         <div className="text-xs font-bold bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs flex items-center gap-2">
           <span className="text-slate-400">{activePoint.dateLabel}:</span>
           <span className="font-black text-slate-900">{formatCurrency(activePoint.price)}</span>
-          <span dir="ltr" className={`font-bold ${activeFmt.textClasses}`}>
-            {activeFmt.combined}
-          </span>
+          {hasPrevDay && (
+            <span dir="ltr" className={`font-bold ${activeFmt.textClasses}`}>
+              {activeFmt.combined}
+            </span>
+          )}
         </div>
       </div>
 
