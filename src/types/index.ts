@@ -123,6 +123,13 @@ export interface AccountStatus {
   totalWithdrawn: number;
 }
 
+export interface RecurringDepositConfig {
+  enabled: boolean;
+  amount: number;
+  dayOfMonth: number; // 1-28
+  lastProcessedMonth?: string; // "YYYY-MM"
+}
+
 export interface FamilyData {
   spreadsheetId?: string;
   spreadsheetUrl?: string;
@@ -130,6 +137,7 @@ export interface FamilyData {
   profiles: ChildProfile[];
   buyLots: BuyLot[];
   transactions: TransactionRecord[];
+  recurringDeposits?: Record<string, RecurringDepositConfig>;
   currencySymbol: string;
   lastSync: string;
 }

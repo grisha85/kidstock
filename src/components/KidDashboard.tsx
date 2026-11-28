@@ -6,6 +6,7 @@ import { soundService } from '../services/soundService';
 import { GrowthHistoryChart } from './GrowthHistoryChart';
 import { StockLogo } from './StockLogo';
 import { MarketExplainerCard } from './MarketExplainerCard';
+import { ExplainerTooltip } from './ExplainerTooltip';
 import { formatGainLoss, formatCurrency } from '../utils/formatters';
 import {
   TrendingUp,
@@ -14,6 +15,7 @@ import {
   ChevronUp,
   Plus,
   Layers,
+  History,
 } from 'lucide-react';
 
 interface KidDashboardProps {
@@ -27,16 +29,98 @@ interface KidDashboardProps {
   onDismissTour?: () => void;
 }
 
+const CATEGORIES: Array<{
+  id: StockCategory;
+  label: { en: string; he: string };
+  emoji: string;
+  summary: { en: string; he: string };
+}> = [
+  {
+    id: 'gaming',
+    label: { en: 'Gaming & Toys', he: 'משחקים וגיימינג' },
+    emoji: '🎮',
+    summary: {
+      en: 'Video games, consoles, and interactive entertainment companies that earn revenue from games, subscriptions, and digital items.',
+      he: 'משחקי וידאו, קונסולות וחברות בידור אינטראקטיבי שמרוויחות ממכירת משחקים, מנויים ופריטים דיגיטליים.',
+    },
+  },
+  {
+    id: 'tech',
+    label: { en: 'Tech & Phones', he: 'טלפונים וטכנולוגיה' },
+    emoji: '📱',
+    summary: {
+      en: 'Technology leaders building smartphones, cloud platforms, streaming apps, search engines, and AI processors used worldwide.',
+      he: 'חברות הטכנולוגיה שמפתחות סמארטפונים, שירותי ענן, אפליקציות סטרימינג, מנועי חיפוש ושבבי AI לשימוש עולמי.',
+    },
+  },
+  {
+    id: 'treats',
+    label: { en: 'Food & Drinks', he: 'מזון ומשקאות' },
+    emoji: '🍔',
+    summary: {
+      en: 'Global food, beverage, and restaurant brands sold in supermarkets and locations around the world every day.',
+      he: 'מותגי מזון, משקאות ומסעדות בינלאומיים שנמכרים במיליוני סופרמרקטים וסניפים בכל יום.',
+    },
+  },
+  {
+    id: 'fashion',
+    label: { en: 'Shoes & Apparel', he: 'נעליים ואופנה' },
+    emoji: '👟',
+    summary: {
+      en: 'Athletic footwear, sportswear, and lifestyle apparel brands worn by athletes, students, and consumers globally.',
+      he: 'מותגי נעלי ספורט, הלבשה וציוד אתלטי שספורטאים ובני נוער לובשים ברחבי העולם.',
+    },
+  },
+  {
+    id: 'movies',
+    label: { en: 'Media & Parks', he: 'סרטים ופארקים' },
+    emoji: '🍿',
+    summary: {
+      en: 'Film studios, theme parks, live events, and publishing companies creating blockbuster franchises and entertainment.',
+      he: 'אולפני קולנוע, פארקי שעשועים, הופעות חיות והוצאות ספרים שיוצרים תכני בידור מובילים.',
+    },
+  },
+  {
+    id: 'cars',
+    label: { en: 'Autos & Mobility', he: 'מכוניות ותחבורה' },
+    emoji: '🚗',
+    summary: {
+      en: 'Electric vehicles, automakers, and ride-hailing networks transforming modern transportation.',
+      he: 'כלי רכב חשמליים, יצרניות רכב ורשתות תחבורה חכמות שמשנים את עולם הניידות.',
+    },
+  },
+  {
+    id: 'stores',
+    label: { en: 'Retail & Travel', he: 'קמעונאות וחופשות' },
+    emoji: '🛒',
+    summary: {
+      en: 'Major retail chains, wholesale clubs, and travel platforms where millions of households shop and book trips.',
+      he: 'רשתות קמעונאות גדולות, מועדוני צרכנות ופלטפורמות תיירות שבהן מיליוני משפחות קונות ומזמינות חופשות.',
+    },
+  },
+  {
+    id: 'etfs',
+    label: { en: 'Index Funds (ETFs)', he: 'תעודות סל (ETFs)' },
+    emoji: '🌍',
+    summary: {
+      en: 'Index Funds (ETFs) bundle hundreds of leading companies into a single share. If one company dips, the others help balance your portfolio.',
+      he: 'תעודות סל מחזיקות מאות חברות מובילות ביחד ביחידה אחת! אם חברה אחת יורדת, האחרות מאזנות את התיק—הדרך החכמה לפיזור סיכונים.',
+    },
+  },
+];
+
 export const KidDashboard: React.FC<KidDashboardProps> = ({
   child,
   accountStatus,
   holdings,
   onSelectStock,
+  onOpenHistory,
   showTourBanner,
   onStartTour,
   onDismissTour,
 }) => {
   const { language, t } = useLanguage();
+  const isHe = language === 'he';
   const [selectedCategory, setSelectedCategory] = useState<StockCategory>('gaming');
   const [expandedTickers, setExpandedTickers] = useState<Record<string, boolean>>({});
 
@@ -49,95 +133,18 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
   };
 
   const isNetProfitPositive = accountStatus.lifetimeNetGainLoss >= 0;
+  const lifetimeGainFmt = formatGainLoss(
+    accountStatus.lifetimeNetGainLoss,
+    accountStatus.lifetimeReturnPercent
+  );
 
-  // Categories list with big friendly labels & kid-friendly group summaries
-  const categories: Array<{
-    id: StockCategory;
-    label: { en: string; he: string };
-    emoji: string;
-    summary: { en: string; he: string };
-  }> = [
-    {
-      id: 'gaming',
-      label: { en: 'Gaming & Toys', he: 'משחקים וגיימינג' },
-      emoji: '🎮',
-      summary: {
-        en: 'The video games, consoles, and fun toy brands you love! These companies make money when players buy consoles, games, Robux coins, and avatar skins.',
-        he: 'משחקי וידאו, קונסולות וצעצועים שאתם הכי אוהבים! החברות האלו מרוויחות כששחקנים קונים קונסולות, משחקים, מטבעות רובאקס וסקינים.',
-      },
-    },
-    {
-      id: 'tech',
-      label: { en: 'Tech & Phones', he: 'טלפונים וטכנולוגיה' },
-      emoji: '📱',
-      summary: {
-        en: 'The tech giants that build smartphones, tablets, streaming apps, search engines, and fast graphics chips used by billions of people.',
-        he: 'ענקיות הטכנולוגיה שמייצרות את הסמארטפונים, הטאבלטים, אפליקציות הסטרימינג, מנועי החיפוש והשבבים שמיליארדי אנשים משתמשים בהם מדי יום.',
-      },
-    },
-    {
-      id: 'treats',
-      label: { en: 'Treats & Food', he: 'חטיפים וממתקים' },
-      emoji: '🍔',
-      summary: {
-        en: 'Delicious snacks, pizza, cold drinks, burgers, and chocolate! Sold in millions of supermarkets, drive-thrus, and restaurants every day.',
-        he: 'חטיפים טעימים, פיצות, משקאות קלים, המבורגרים ושוקולד! נמכרים במיליוני סופרמרקטים, מסעדות וחנויות בכל יום.',
-      },
-    },
-    {
-      id: 'fashion',
-      label: { en: 'Shoes & Style', he: 'נעליים ואופנה' },
-      emoji: '👟',
-      summary: {
-        en: 'Famous sneakers, sportswear, squishy Crocs, and cool clothes that kids, athletes, and teenagers wear at school and sports.',
-        he: 'נעלי ספורט מפורסמות, סניקרס, כפכפי קרוקס ובגדים מגניבים שילדים, ספורטאים ובני נוער לובשים בבית הספר ובספורט.',
-      },
-    },
-    {
-      id: 'movies',
-      label: { en: 'Movies & Parks', he: 'סרטים ופארקים' },
-      emoji: '🍿',
-      summary: {
-        en: 'Movie studios, magical Disneyland theme parks, superheroes, cartoons, cinemas, and fun books that bring imagination to life.',
-        he: 'אולפני קולנוע, פארקי דיסנילנד קסומים, גיבורי-על, סרטים מצוירים, בתי קולנוע וספרים שמעירים את הדמיון לחיים.',
-      },
-    },
-    {
-      id: 'cars',
-      label: { en: 'Cars & Future', he: 'מכוניות ותחבורה' },
-      emoji: '🚗',
-      summary: {
-        en: 'Electric cars with high-tech software, modern trucks, and smart rides changing transportation.',
-        he: 'מכוניות חשמליות מתקדמות, טנדרים רבי עוצמה ונסיעות חכמות שמשנים את עולם התחבורה.',
-      },
-    },
-    {
-      id: 'stores',
-      label: { en: 'Mega Stores & Travel', he: 'חנויות ענק וחופשות' },
-      emoji: '🛒',
-      summary: {
-        en: 'World-famous superstores, gigantic wholesale warehouses, and vacation homes where families shop and travel.',
-        he: 'רשתות קניות ענקיות, מחסני ענק ומקומות נופש שבהם משפחות קונות ומטיילות.',
-      },
-    },
-    {
-      id: 'etfs',
-      label: { en: 'Magic Baskets', he: 'תעודות סל' },
-      emoji: '🌍',
-      summary: {
-        en: 'Magic Baskets (ETFs) hold hundreds of top world companies together in one slice! If one company dips, the others protect you—the safest way to invest!',
-        he: 'תעודות סל שמחזיקות מאות חברות מובילות ביחד ביחידה אחת! אם חברה אחת יורדת, האחרות מאזנות אותה—הדרך החכמה והבטוחה להשקיע!',
-      },
-    },
-  ];
-
-  // Get stocks for the selected category
-  const categoryStocks = marketService.searchStocks('', selectedCategory);
-  const selectedCategoryObj = categories.find((c) => c.id === selectedCategory);
+  // Direct category lookup without redundant multi-field string scanning
+  const categoryStocks = marketService.getStocksByCategory(selectedCategory);
+  const selectedCategoryObj = CATEGORIES.find((c) => c.id === selectedCategory);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200 text-slate-900 pb-16">
-      {/* First-Visit Quick Tour Prompt Banner (removed once clicked or dismissed) */}
+      {/* First-Visit Quick Tour Prompt Banner (tracked per child) */}
       {showTourBanner && onStartTour && (
         <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-3xl p-5 sm:p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-300">
           <div>
@@ -172,34 +179,42 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
       )}
 
       {/* =========================================================================
-          SECTION 1: THE BALANCE + GRAPH OF HISTORY
+          SECTION 1: THE BALANCE + TRANSACTION HISTORY POPUP BUTTON + GROWTH GRAPH
          ========================================================================= */}
-      <div data-tour="total-balance" className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
+      <div
+        data-tour="total-balance"
+        className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200"
+      >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          {/* Left: Total Balance & Piggy Bank */}
+          {/* Left: Total Balance, Piggy Bank, Profit & History Button */}
           <div className="space-y-4">
             {/* Total Balance */}
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                  {language === 'he' ? 'שווי תיק כולל' : 'Total Balance'}
+                  {isHe ? 'שווי תיק כולל' : 'Total Balance'}
                 </span>
+                <ExplainerTooltip topic="totalBalance" />
               </div>
               <div className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight">
-                ${accountStatus.totalNetWorth.toFixed(2)}
+                {formatCurrency(accountStatus.totalNetWorth)}
               </div>
             </div>
 
-            {/* Quick Summary Pill: Piggy Bank Cash & Profit */}
+            {/* Quick Summary Pills: Piggy Bank Cash, Profit, & Transaction History Popup */}
             <div className="flex flex-wrap items-center gap-3">
               {/* Cash in Piggy Bank */}
-              <div data-tour="piggy-cash" className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div
+                data-tour="piggy-cash"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200"
+              >
                 <span className="text-xs font-bold text-emerald-800">
-                  {language === 'he' ? 'מזומן בקופה:' : 'Piggy Bank Cash:'}
+                  {isHe ? 'מזומן בקופה:' : 'Piggy Bank Cash:'}
                 </span>
                 <span className="text-sm font-black text-emerald-700">
-                  ${accountStatus.cashBalance.toFixed(2)}
+                  {formatCurrency(accountStatus.cashBalance)}
                 </span>
+                <ExplainerTooltip topic="piggyCash" />
               </div>
 
               {/* All-time Profit / Loss */}
@@ -217,17 +232,31 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                 )}
                 <div className="text-left rtl:text-right">
                   <span className="text-[11px] font-bold block leading-tight">
-                    {language === 'he' ? 'רווח/הפסד כולל:' : 'Total Profit:'}
+                    {isHe ? 'רווח/הפסד כולל:' : 'Total Profit:'}
                   </span>
                   <span dir="ltr" className="text-sm font-black block leading-tight">
-                    {formatGainLoss(accountStatus.lifetimeNetGainLoss, accountStatus.lifetimeReturnPercent).combined}
+                    {lifetimeGainFmt.combined}
                   </span>
                 </div>
+                <ExplainerTooltip topic="percent" />
               </div>
+
+              {/* Transaction History Popup Trigger Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  onOpenHistory();
+                }}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 font-extrabold text-xs transition-all shadow-2xs"
+              >
+                <History className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>{isHe ? 'היסטוריית עסקאות' : 'History'}</span>
+              </button>
             </div>
           </div>
 
-          {/* Right: Accurate Weekly Growth History Chart */}
+          {/* Right: Weekly Growth History Chart */}
           <div className="flex-1 w-full lg:max-w-md">
             <GrowthHistoryChart child={child} accountStatus={accountStatus} />
           </div>
@@ -237,27 +266,42 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
       {/* =========================================================================
           SECTION 2: CURRENT STOCK TABLE (WITH BATCH BUY EXPANSION)
          ========================================================================= */}
-      <div data-tour="stock-holdings" className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
-        <div className="flex items-center justify-between mb-4">
+      <div
+        data-tour="stock-holdings"
+        className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200"
+      >
+        <div className="flex items-center justify-between mb-4 gap-3">
           <div className="flex items-center gap-2">
             <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              {language === 'he' ? 'המניות שלך' : 'Your Stocks'}
+              {isHe ? 'המניות שלך' : 'Your Stocks'}
             </h3>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 font-bold text-slate-600">
               {holdings.length}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              onOpenHistory();
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition-colors"
+          >
+            <History className="w-3.5 h-3.5 text-blue-600" />
+            <span>{isHe ? 'יומן פעולות מלא' : 'Transaction History'}</span>
+          </button>
         </div>
 
         {holdings.length === 0 ? (
           <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400">
             <p className="text-sm font-bold text-slate-700">
-              {language === 'he' ? 'עדיין לא קנית מניות!' : "You don't own any stocks yet!"}
+              {isHe ? 'עדיין לא קנית מניות!' : "You don't own any stocks yet!"}
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              {language === 'he'
-                ? 'בחר חברה למטה ולחץ על "קנה" כדי לקנות את חלק המניה הראשון שלך!'
-                : 'Pick a category below and click Buy to own your first slice!'}
+              {isHe
+                ? 'בחר קטגוריה למטה ולחץ על "קנה" כדי לקנות את חלק המניה הראשון שלך!'
+                : 'Pick a category below and click Buy to own your first share!'}
             </p>
           </div>
         ) : (
@@ -266,10 +310,14 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
               const isExpanded = !!expandedTickers[h.ticker];
               const stockData = marketService.getStock(h.ticker);
               const shortDesc = stockData
-                ? language === 'he'
+                ? isHe
                   ? stockData.kidDescription.he
                   : stockData.kidDescription.en
                 : '';
+              const holdingGainFmt = formatGainLoss(
+                h.unrealizedGainLoss,
+                h.gainLossPercent
+              );
 
               return (
                 <div
@@ -281,7 +329,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                     onClick={() => toggleExpand(h.ticker)}
                     className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/60 transition-colors"
                   >
-                    {/* Left: Original Picture Logo, Name & Short Description */}
+                    {/* Left: Company Logo, Name & Short Description */}
                     <div className="flex items-center gap-3.5">
                       <StockLogo
                         ticker={h.ticker}
@@ -309,26 +357,24 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                     <div className="flex items-center justify-between sm:justify-end gap-6">
                       <div className="text-left sm:text-right">
                         <span className="text-xs text-slate-400 font-bold block">
-                          {language === 'he' ? 'שווי שברשותך:' : 'What You Own:'}
+                          {isHe ? 'שווי שברשותך:' : 'What You Own:'}
                         </span>
                         <span className="text-base sm:text-lg font-black text-slate-900 block">
-                          ${h.currentValue.toFixed(2)}
+                          {formatCurrency(h.currentValue)}
                         </span>
                       </div>
 
                       <div className="text-right">
                         <span className="text-xs text-slate-400 font-bold block mb-0.5">
-                          {language === 'he' ? 'רווח/הפסד:' : 'Gain / Loss:'}
+                          {isHe ? 'רווח/הפסד:' : 'Gain / Loss:'}
                         </span>
                         <div
                           dir="ltr"
-                          className={`text-xs sm:text-sm font-black inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap shadow-2xs ${
-                            formatGainLoss(h.unrealizedGainLoss, h.gainLossPercent).badgeClasses
-                          }`}
+                          className={`text-xs sm:text-sm font-black inline-flex items-center gap-1.5 px-3 py-1 rounded-full whitespace-nowrap shadow-2xs ${holdingGainFmt.badgeClasses}`}
                         >
-                          <span>{formatGainLoss(h.unrealizedGainLoss, h.gainLossPercent).amountFormatted}</span>
+                          <span>{holdingGainFmt.amountFormatted}</span>
                           <span className="text-[11px] opacity-80 font-bold">
-                            ({formatGainLoss(h.unrealizedGainLoss, h.gainLossPercent).percentFormatted})
+                            ({holdingGainFmt.percentFormatted})
                           </span>
                         </div>
                       </div>
@@ -342,7 +388,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                         }}
                         className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-xs transition-colors shrink-0"
                       >
-                        {language === 'he' ? 'קנה / מכור' : 'Buy / Sell'}
+                        {isHe ? 'קנה / מכור' : 'Buy / Sell'}
                       </button>
 
                       {/* Expand Chevron */}
@@ -354,7 +400,11 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                         }}
                         className="p-1 rounded-full text-slate-400 hover:text-slate-700"
                       >
-                        {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                        {isExpanded ? (
+                          <ChevronUp className="w-5 h-5" />
+                        ) : (
+                          <ChevronDown className="w-5 h-5" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -365,17 +415,24 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                       <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                         <Layers className="w-4 h-4 text-blue-600" />
                         <span>
-                          {language === 'he'
+                          {isHe
                             ? `מנות קנייה נפרדות (${h.lots.length} רכישות)`
                             : `Individual Buy Batches (${h.lots.length} purchases)`}
                         </span>
+                        <ExplainerTooltip topic="batchLots" />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {h.lots.map((lot, idx) => {
-                          const lotVal = Number((lot.remainingShares * h.currentPrice).toFixed(2));
+                          const lotVal = Number(
+                            (lot.remainingShares * h.currentPrice).toFixed(2)
+                          );
                           const lotProfit = Number((lotVal - lot.totalCost).toFixed(2));
-                          const lotPct = lot.totalCost > 0 ? ((lotProfit / lot.totalCost) * 100).toFixed(1) : '0';
+                          const lotPct =
+                            lot.totalCost > 0
+                              ? Number(((lotProfit / lot.totalCost) * 100).toFixed(1))
+                              : 0;
+                          const lotGainFmt = formatGainLoss(lotProfit, lotPct);
 
                           return (
                             <div
@@ -386,7 +443,9 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                                 <StockLogo ticker={lot.ticker} name={lot.ticker} size="sm" />
                                 <div>
                                   <span className="font-extrabold text-slate-900 block">
-                                    {language === 'he' ? `מנה #${h.lots.length - idx}` : `Batch #${h.lots.length - idx}`}
+                                    {isHe
+                                      ? `מנה #${h.lots.length - idx}`
+                                      : `Batch #${h.lots.length - idx}`}
                                   </span>
                                   <span className="text-[11px] text-slate-400">
                                     {new Date(lot.buyDate).toLocaleDateString()}
@@ -396,13 +455,15 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
 
                               <div className="text-right">
                                 <span className="text-slate-600 block">
-                                  {language === 'he' ? `השקעת $${lot.totalCost.toFixed(2)}` : `Invested $${lot.totalCost.toFixed(2)}`}
+                                  {isHe
+                                    ? `השקעת ${formatCurrency(lot.totalCost)}`
+                                    : `Invested ${formatCurrency(lot.totalCost)}`}
                                 </span>
                                 <span
                                   dir="ltr"
-                                  className={`font-black ${formatGainLoss(lotProfit, Number(lotPct)).textClasses}`}
+                                  className={`font-black ${lotGainFmt.textClasses}`}
                                 >
-                                  {formatGainLoss(lotProfit, Number(lotPct)).combined}
+                                  {lotGainFmt.combined}
                                 </span>
                               </div>
                             </div>
@@ -424,20 +485,23 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
       <MarketExplainerCard />
 
       {/* =========================================================================
-          SECTION 3: STOCK MARKET CATALOG (BIG CATEGORY BUTTONS, NO SEARCH)
+          SECTION 3: STOCK MARKET CATALOG (8 SYMMETRIC CATEGORY BUTTONS)
          ========================================================================= */}
-      <div data-tour="stock-market" className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
+      <div
+        data-tour="stock-market"
+        className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200"
+      >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-            {language === 'he' ? 'חנות המניות' : 'Stock Market'}
+            {isHe ? 'חנות המניות' : 'Stock Market'}
           </h3>
         </div>
 
-        {/* Big Category Buttons Bar (No Search!) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-6">
-          {categories.map((cat) => {
+        {/* 8-Column Symmetric Category Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 mb-6">
+          {CATEGORIES.map((cat) => {
             const isSelected = selectedCategory === cat.id;
-            const label = language === 'he' ? cat.label.he : cat.label.en;
+            const label = isHe ? cat.label.he : cat.label.en;
 
             return (
               <button
@@ -447,7 +511,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                   soundService.playClick();
                   setSelectedCategory(cat.id);
                 }}
-                className={`p-3 rounded-2xl text-xs sm:text-sm font-extrabold transition-all transform flex flex-col items-center justify-center gap-1.5 ${
+                className={`p-3 rounded-2xl text-xs font-extrabold transition-all transform flex flex-col items-center justify-center gap-1.5 ${
                   isSelected
                     ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 scale-105'
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
@@ -466,14 +530,14 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <h4 className="font-extrabold text-sm sm:text-base text-slate-900 leading-tight">
-                  {language === 'he' ? selectedCategoryObj.label.he : selectedCategoryObj.label.en}
+                  {isHe ? selectedCategoryObj.label.he : selectedCategoryObj.label.en}
                 </h4>
                 <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-extrabold">
-                  {categoryStocks.length} {language === 'he' ? 'חברות זמינות' : 'Stocks Available'}
+                  {categoryStocks.length} {isHe ? 'חברות זמינות' : 'Stocks Available'}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
-                {language === 'he' ? selectedCategoryObj.summary.he : selectedCategoryObj.summary.en}
+                {isHe ? selectedCategoryObj.summary.he : selectedCategoryObj.summary.en}
               </p>
             </div>
           </div>
@@ -482,7 +546,11 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
         {/* Stocks Grid for the Selected Category */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {categoryStocks.map((stock) => {
-            const desc = language === 'he' ? stock.kidDescription.he : stock.kidDescription.en;
+            const desc = isHe ? stock.kidDescription.he : stock.kidDescription.en;
+            const dailyFmt = formatGainLoss(
+              stock.dailyChangePercent,
+              stock.dailyChangePercent
+            );
 
             return (
               <div
@@ -494,7 +562,6 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                 className="p-5 rounded-3xl bg-slate-50/70 border border-slate-200 hover:border-emerald-500 hover:shadow-lg hover:bg-white transition-all cursor-pointer flex flex-col justify-between group"
               >
                 <div>
-                  {/* Top Bar: Picture Logo, Name, Price */}
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-3">
                       <StockLogo
@@ -521,25 +588,21 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                       </div>
                       <span
                         dir="ltr"
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-block ${
-                          formatGainLoss(stock.dailyChangePercent, stock.dailyChangePercent).badgeClasses
-                        }`}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-block ${dailyFmt.badgeClasses}`}
                       >
-                        {formatGainLoss(stock.dailyChangePercent, stock.dailyChangePercent).percentFormatted}
+                        {dailyFmt.percentFormatted}
                       </span>
                     </div>
                   </div>
 
-                  {/* Super Easy Kid Description */}
                   <p className="text-xs text-slate-600 leading-relaxed font-medium mt-1">
                     {desc}
                   </p>
                 </div>
 
-                {/* Big Friendly Buy Button */}
                 <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between">
                   <span className="text-[11px] text-slate-400 font-semibold">
-                    {language === 'he' ? 'השקע כל סכום שתרצה' : 'Invest any $ you want'}
+                    {isHe ? 'השקע כל סכום שתרצה' : 'Invest any $ you want'}
                   </span>
                   <button
                     type="button"
@@ -551,7 +614,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition-transform group-hover:scale-105"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>{language === 'he' ? 'קנה' : 'Buy'}</span>
+                    <span>{isHe ? 'קנה' : 'Buy'}</span>
                   </button>
                 </div>
               </div>

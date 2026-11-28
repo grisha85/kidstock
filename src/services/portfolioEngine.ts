@@ -5,119 +5,60 @@ import {
   AggregatedHolding,
   TransactionRecord,
   AccountStatus,
+  RecurringDepositConfig,
 } from '../types';
 import { marketService } from './marketService';
-import { APP_CONFIG } from '../config';
 
-const LOCAL_STORAGE_KEY = 'kidstock_family_data_v1';
+export interface PortfolioChangeMeta {
+  source?: 'local' | 'remote';
+}
 
 class PortfolioEngine {
   private data: FamilyData;
-  private subscribers: Array<(data: FamilyData) => void> = [];
+  private subscribers: Array<(data: FamilyData, meta?: PortfolioChangeMeta) => void> = [];
+  private isParentAuthorized: boolean = false;
 
   constructor() {
     this.data = this.loadInitialData();
   }
 
-  private loadInitialData(): FamilyData {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // ignore
-    }
-
-    // Default starter data
-    const initial: FamilyData = {
-      currencySymbol: APP_CONFIG.DEFAULT_CURRENCY,
-      profiles: [...APP_CONFIG.DEMO_PROFILES],
-      buyLots: [
-        {
-          id: 'lot_demo_1',
-          childId: 'child_1',
-          ticker: 'AAPL',
-          buyDate: new Date(Date.now() - 86400000 * 5).toISOString(),
-          originalShares: 0.15,
-          remainingShares: 0.15,
-          buyPrice: 220.0,
-          totalCost: 33.0,
-          note: 'First Apple slice',
-        },
-        {
-          id: 'lot_demo_2',
-          childId: 'child_1',
-          ticker: 'RBLX',
-          buyDate: new Date(Date.now() - 86400000 * 2).toISOString(),
-          originalShares: 0.5,
-          remainingShares: 0.5,
-          buyPrice: 42.0,
-          totalCost: 21.0,
-          note: 'Roblox investment',
-        },
-      ],
-      transactions: [
-        {
-          id: 'tx_demo_0',
-          timestamp: new Date(Date.now() - 86400000 * 7).toISOString(),
-          childId: 'child_1',
-          type: 'DEPOSIT_CASH',
-          totalAmount: 100.0,
-          postBalance: 100.0,
-          note: 'Starting allowance',
-        },
-        {
-          id: 'tx_demo_1',
-          timestamp: new Date(Date.now() - 86400000 * 5).toISOString(),
-          childId: 'child_1',
-          type: 'BUY_STOCK',
-          ticker: 'AAPL',
-          shares: 0.15,
-          pricePerShare: 220.0,
-          totalAmount: -33.0,
-          postBalance: 67.0,
-          note: 'Bought 0.15 AAPL shares',
-        },
-        {
-          id: 'tx_demo_2',
-          timestamp: new Date(Date.now() - 86400000 * 2).toISOString(),
-          childId: 'child_1',
-          type: 'BUY_STOCK',
-          ticker: 'RBLX',
-          shares: 0.5,
-          pricePerShare: 42.0,
-          totalAmount: -21.0,
-          postBalance: 46.0,
-          note: 'Bought 0.50 RBLX shares',
-        },
-      ],
-      lastSync: new Date().toISOString(),
-    };
-
-    this.saveData(initial);
-    return initial;
+  public setParentAuthorized(authorized: boolean) {
+    this.isParentAuthorized = authorized;
   }
 
-  private saveData(newData: FamilyData) {
+  private loadInitialData(): FamilyData {
+    // Firestore is the source of truth; start with empty/default structure until onSnapshot hydrates
+    return {
+      profiles: [],
+      buyLots: [],
+      transactions: [],
+      currencySymbol: '$',
+      lastSync: new Date().toISOString(),
+    };
+  }
+
+
+  private saveData(newData: FamilyData, meta: PortfolioChangeMeta = { source: 'local' }) {
     this.data = newData;
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(newData));
-    this.notify();
+    if (typeof window !== 'undefined' && newData.currencySymbol) {
+      localStorage.setItem('kidstock_currency_symbol', newData.currencySymbol);
+    }
+    this.notify(meta);
   }
 
   public getFamilyData(): FamilyData {
     return this.data;
   }
 
-  public subscribe(callback: (data: FamilyData) => void): () => void {
+  public subscribe(callback: (data: FamilyData, meta?: PortfolioChangeMeta) => void): () => void {
     this.subscribers.push(callback);
     return () => {
       this.subscribers = this.subscribers.filter((cb) => cb !== callback);
     };
   }
 
-  private notify() {
-    this.subscribers.forEach((cb) => cb(this.data));
+  private notify(meta?: PortfolioChangeMeta) {
+    this.subscribers.forEach((cb) => cb(this.data, meta));
   }
 
   // ================= PROFILE MANAGEMENT =================
@@ -126,6 +67,9 @@ class PortfolioEngine {
   }
 
   public addChild(name: string, avatar: string, color: string, googleEmail?: string, startingCash: number = 0): ChildProfile {
+    if (!this.isParentAuthorized) {
+      throw new Error('Only parent broker can add child profiles');
+    }
     const newChild: ChildProfile = {
       id: `child_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       name,
@@ -174,8 +118,22 @@ class PortfolioEngine {
     });
   }
 
+  public deleteChild(childId: string): boolean {
+    if (!this.isParentAuthorized) return false;
+    if (!this.getChild(childId)) return false;
+    this.saveData({
+      ...this.data,
+      profiles: this.data.profiles.filter((p) => p.id !== childId),
+      buyLots: this.data.buyLots.filter((l) => l.childId !== childId),
+      transactions: this.data.transactions.filter((tx) => tx.childId !== childId),
+      lastSync: new Date().toISOString(),
+    });
+    return true;
+  }
+
   // ================= CASH VAULT (DEPOSIT & WITHDRAW) =================
   public depositCash(childId: string, amount: number, note: string = 'Cash allowance deposit'): boolean {
+    if (!this.isParentAuthorized) return false;
     if (amount <= 0) return false;
     const child = this.getChild(childId);
     if (!child) return false;
@@ -208,6 +166,7 @@ class PortfolioEngine {
   }
 
   public withdrawCash(childId: string, amount: number, note: string = 'Cash withdrawal'): boolean {
+    if (!this.isParentAuthorized) return false;
     if (amount <= 0) return false;
     const child = this.getChild(childId);
     if (!child || child.cashBalance < amount) return false;
@@ -237,6 +196,106 @@ class PortfolioEngine {
     });
 
     return true;
+  }
+
+  public setChildRecurringDeposit(childId: string, config: RecurringDepositConfig): boolean {
+    if (!this.isParentAuthorized) return false;
+    const child = this.getChild(childId);
+    if (!child) return false;
+
+    const cleanDay = Math.min(28, Math.max(1, Math.floor(config.dayOfMonth || 1)));
+    const cleanAmount = Number((config.amount || 0).toFixed(2));
+    if (config.enabled && cleanAmount <= 0) return false;
+
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const existing = this.data.recurringDeposits?.[childId];
+    // If enabling for a day already passed this month, mark current month as processed so it starts next month
+    let lastProcessedMonth = config.lastProcessedMonth ?? existing?.lastProcessedMonth;
+    if (config.enabled && !lastProcessedMonth && cleanDay < now.getDate()) {
+      lastProcessedMonth = currentMonth;
+    }
+
+    const updatedMap: Record<string, RecurringDepositConfig> = {
+      ...(this.data.recurringDeposits || {}),
+      [childId]: {
+        enabled: config.enabled,
+        amount: cleanAmount,
+        dayOfMonth: cleanDay,
+        ...(lastProcessedMonth ? { lastProcessedMonth } : {}),
+      },
+    };
+
+    this.saveData({
+      ...this.data,
+      recurringDeposits: updatedMap,
+      lastSync: new Date().toISOString(),
+    });
+    return true;
+  }
+
+  public processRecurringDeposits(): number {
+    if (!this.isParentAuthorized) return 0;
+    const configs = this.data.recurringDeposits;
+    if (!configs) return 0;
+
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const todayDay = now.getDate();
+
+    let count = 0;
+    let updatedProfiles = [...this.data.profiles];
+    let updatedTxs = [...this.data.transactions];
+    const updatedConfigs: Record<string, RecurringDepositConfig> = { ...configs };
+
+    for (const [childId, cfg] of Object.entries(configs)) {
+      if (!cfg?.enabled || cfg.amount <= 0) continue;
+      if (todayDay < cfg.dayOfMonth) continue;
+      if (cfg.lastProcessedMonth === currentMonth) continue;
+
+      const childIdx = updatedProfiles.findIndex((p) => p.id === childId);
+      if (childIdx === -1) continue;
+
+      const child = updatedProfiles[childIdx];
+      const newCash = Number((child.cashBalance + cfg.amount).toFixed(2));
+      const newTotalDeposited = Number((child.totalDeposited + cfg.amount).toFixed(2));
+
+      updatedProfiles[childIdx] = {
+        ...child,
+        cashBalance: newCash,
+        totalDeposited: newTotalDeposited,
+      };
+
+      updatedTxs = [
+        {
+          id: `tx_auto_${currentMonth}_${childId}`,
+          timestamp: now.toISOString(),
+          childId,
+          type: 'DEPOSIT_CASH',
+          totalAmount: cfg.amount,
+          postBalance: newCash,
+          note: `Monthly Auto-Allowance (${currentMonth})`,
+        },
+        ...updatedTxs,
+      ];
+
+      updatedConfigs[childId] = {
+        ...cfg,
+        lastProcessedMonth: currentMonth,
+      };
+      count++;
+    }
+
+    if (count > 0) {
+      this.saveData({
+        ...this.data,
+        profiles: updatedProfiles,
+        transactions: updatedTxs,
+        recurringDeposits: updatedConfigs,
+        lastSync: now.toISOString(),
+      });
+    }
+    return count;
   }
 
   // ================= STOCK TRADING (BATCH BUYS & SALES) =================
@@ -535,7 +594,9 @@ class PortfolioEngine {
     } else if (filter === 'sells') {
       list = list.filter((tx) => tx.type === 'SELL_STOCK');
     }
-    return list;
+    return [...list].sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
   }
 
   public exportTransactionsCsv(childId?: string): string {
@@ -562,6 +623,10 @@ class PortfolioEngine {
     return JSON.stringify(this.data, null, 2);
   }
 
+  public loadFamilyData(newData: FamilyData) {
+    this.saveData(newData, { source: 'remote' });
+  }
+
   public importFamilyJson(jsonString: string): boolean {
     try {
       const parsed = JSON.parse(jsonString) as FamilyData;
@@ -579,6 +644,7 @@ class PortfolioEngine {
   }
 
   public updateFamilySettings(updates: Partial<FamilyData>) {
+    if (!this.isParentAuthorized) return;
     this.saveData({
       ...this.data,
       ...updates,

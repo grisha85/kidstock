@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { soundService } from '../services/soundService';
 import { CheckCircle2, X } from 'lucide-react';
@@ -20,6 +20,10 @@ export const PostTradeCelebrationModal: React.FC<PostTradeCelebrationModalProps>
 }) => {
   const { language } = useLanguage();
   const isHe = language === 'he';
+
+  useEffect(() => {
+    soundService.triggerConfetti();
+  }, []);
 
   const isBuy = trade.action === 'buy';
 

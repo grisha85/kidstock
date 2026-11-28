@@ -9,16 +9,12 @@ export interface ChartPoint {
 class MarketService {
   private stocks: Map<string, StockInfo> = new Map();
   private subscribers: Array<(stocks: StockInfo[]) => void> = [];
-  private tickInterval: number | null = null;
 
   constructor() {
     // Initialize stock catalog
     CURATED_STOCKS.forEach((stock) => {
       this.stocks.set(stock.ticker, { ...stock });
     });
-
-    // Start live micro-tick simulation (small subtle fluctuations simulating real market activity)
-    this.startLiveSimulation();
   }
 
   public getAllStocks(): StockInfo[] {
@@ -54,11 +50,6 @@ class MarketService {
     return () => {
       this.subscribers = this.subscribers.filter((cb) => cb !== callback);
     };
-  }
-
-  private notify() {
-    const list = this.getAllStocks();
-    this.subscribers.forEach((cb) => cb(list));
   }
 
   /**
@@ -162,47 +153,6 @@ class MarketService {
    * Live simulation engine: gently fluctuates prices every 5 seconds
    * so kids can watch the live green/red tickers change!
    */
-  private startLiveSimulation() {
-    if (this.tickInterval) return;
-
-    this.tickInterval = window.setInterval(() => {
-      // Pick 2-3 random stocks to fluctuate slightly
-      const allTickers = Array.from(this.stocks.keys());
-      const chosenCount = 3;
-
-      for (let i = 0; i < chosenCount; i++) {
-        const randomIndex = Math.floor(Math.random() * allTickers.length);
-        const ticker = allTickers[randomIndex];
-        const stock = this.stocks.get(ticker);
-        if (!stock) continue;
-
-        // Subtle micro-tick between -0.3% and +0.3%
-        const deltaPercent = (Math.random() - 0.49) * 0.006;
-        const newPrice = Number((stock.currentPrice * (1 + deltaPercent)).toFixed(2));
-        const newDailyChange = Number((newPrice - stock.previousClose).toFixed(2));
-        const newDailyPercent = Number(((newDailyChange / stock.previousClose) * 100).toFixed(2));
-
-        const newSparkline = [...stock.sparkline.slice(1), newPrice];
-
-        this.stocks.set(ticker, {
-          ...stock,
-          currentPrice: newPrice,
-          dailyChange: newDailyChange,
-          dailyChangePercent: newDailyPercent,
-          sparkline: newSparkline,
-        });
-      }
-
-      this.notify();
-    }, 5000);
-  }
-
-  public stopLiveSimulation() {
-    if (this.tickInterval) {
-      clearInterval(this.tickInterval);
-      this.tickInterval = null;
-    }
-  }
 }
 
 export const marketService = new MarketService();

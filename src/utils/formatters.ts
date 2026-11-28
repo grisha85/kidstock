@@ -12,27 +12,42 @@ export interface FormattedGainLoss {
   textClasses: string; // CSS classes for plain text
 }
 
-export function formatCurrency(amount: number): string {
-  return `$${Math.abs(amount).toFixed(2)}`;
+export function getActiveCurrencySymbol(): string {
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem('kidstock_currency_symbol') || '$';
+  }
+  return '$';
+}
+
+export function formatCurrency(amount: number, currencySymbol = getActiveCurrencySymbol()): string {
+  const isNegative = amount < -0.005;
+  const abs = Math.abs(amount).toFixed(2);
+  return isNegative ? `\u200E-${currencySymbol}${abs}` : `${currencySymbol}${abs}`;
 }
 
 /**
  * Consistently format Gain/Loss values with correct minus signs, plus signs, and currencies.
- * Prevents glitchy combinations like "$-0.04" -> ensures "-$0.04" or "+$1.57".
+ * Prevents glitchy combinations like "$-0.04" or "-$0.00" -> ensures "-$0.04", "$0.00", or "+$1.57".
  */
-export function formatGainLoss(amount: number, percent?: number): FormattedGainLoss {
+export function formatGainLoss(
+  amount: number,
+  percent?: number,
+  currencySymbol = getActiveCurrencySymbol()
+): FormattedGainLoss {
   const isZero = Math.abs(amount) < 0.005;
   const isPositive = amount > 0 && !isZero;
+  const isNegative = amount < 0 && !isZero;
 
-  const sign = isPositive ? '+' : amount < 0 ? '-' : '';
-  const absAmount = Math.abs(amount).toFixed(2);
+  const sign = isPositive ? '+' : isNegative ? '-' : '';
+  const absAmount = isZero ? '0.00' : Math.abs(amount).toFixed(2);
   // Prepend \u200E (LTR mark) to lock standard financial notation regardless of RTL context
-  const amountFormatted = `\u200E${sign}$${absAmount}`;
+  const amountFormatted = `\u200E${sign}${currencySymbol}${absAmount}`;
 
   let percentFormatted = '';
   if (percent !== undefined) {
-    const pSign = percent > 0 && Math.abs(percent) >= 0.05 ? '+' : percent < 0 ? '-' : '';
-    const absPercent = Math.abs(percent).toFixed(1);
+    const pIsZero = Math.abs(percent) < 0.05;
+    const pSign = !pIsZero && percent > 0 ? '+' : !pIsZero && percent < 0 ? '-' : '';
+    const absPercent = pIsZero ? '0.0' : Math.abs(percent).toFixed(1);
     percentFormatted = `\u200E${pSign}${absPercent}%`;
   }
 
@@ -40,13 +55,13 @@ export function formatGainLoss(amount: number, percent?: number): FormattedGainL
 
   const badgeClasses = isPositive
     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-bold'
-    : amount < 0
+    : isNegative
     ? 'bg-rose-50 text-rose-700 border border-rose-200/80 font-bold'
     : 'bg-slate-50 text-slate-600 border border-slate-200/80 font-bold';
 
   const textClasses = isPositive
     ? 'text-emerald-600 font-bold'
-    : amount < 0
+    : isNegative
     ? 'text-rose-600 font-bold'
     : 'text-slate-600 font-bold';
 

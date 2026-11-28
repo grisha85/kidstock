@@ -256,8 +256,8 @@ export const MarketExplainerCard: React.FC = () => {
               <>
                 <p className="font-extrabold text-slate-900 text-sm">
                   {isHe
-                    ? '2. איך מניות נוצרות בעולם האמיתי (אירוע ה-IPO):'
-                    : '2. How Stocks Are Created (The IPO Milestone):'}
+                    ? '4. איך מניות נוצרות בעולם האמיתי (אירוע ה-IPO):'
+                    : '4. How Stocks Are Created (The IPO Milestone):'}
                 </p>
                 <p>
                   {isHe
@@ -281,8 +281,8 @@ export const MarketExplainerCard: React.FC = () => {
               <>
                 <p className="font-extrabold text-slate-900 text-sm">
                   {isHe
-                    ? '3. כיצד נקבע שווי שוק (Market Cap) של חברה?'
-                    : '3. How a Company\'s Market Cap is Decided:'}
+                    ? '5. כיצד נקבע שווי שוק (Market Cap) של חברה?'
+                    : '5. How a Company\'s Market Cap is Decided:'}
                 </p>
                 <p>
                   {isHe
@@ -311,8 +311,8 @@ export const MarketExplainerCard: React.FC = () => {
               <>
                 <p className="font-extrabold text-slate-900 text-sm">
                   {isHe
-                    ? '4. כיצד שוק ההון עוזר לחברות לבנות את העתיד?'
-                    : '4. How the Stock Market Helps Companies Build the Future:'}
+                    ? '6. כיצד שוק ההון עוזר לחברות לבנות את העתיד?'
+                    : '6. How the Stock Market Helps Companies Build the Future:'}
                 </p>
                 <p>
                   {isHe
@@ -336,8 +336,8 @@ export const MarketExplainerCard: React.FC = () => {
               <>
                 <p className="font-extrabold text-slate-900 text-sm">
                   {isHe
-                    ? '5. שוק המסחר: מכירה פומבית עולמית רציפה:'
-                    : '5. The Trading Market: A Global Continuous Auction:'}
+                    ? '7. שוק המסחר: מכירה פומבית עולמית רציפה:'
+                    : '7. The Trading Market: A Global Continuous Auction:'}
                 </p>
                 <p>
                   {isHe

@@ -210,7 +210,7 @@ export const ExplainerTooltip: React.FC<{ topic: ExplainerTopic; className?: str
               onClick={() => setIsOpen(false)}
               className="mt-4 w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-colors"
             >
-              {language === 'he' ? 'הבנתי, תודה! 👍' : 'Got it! 👍'}
+              {language === 'he' ? 'הבנתי, תודה!' : 'Got it!'}
             </button>
           </div>
         </div>

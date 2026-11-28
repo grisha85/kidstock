@@ -9,9 +9,8 @@ dist-ssr/
 *.local
 
 # Environment & secrets
-.env
-.env.*
-!.env.example
+.env.local
+.env.*.local
 
 # Editor & OS files
 .DS_Store

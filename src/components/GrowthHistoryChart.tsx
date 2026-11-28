@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { AccountStatus, ChildProfile } from '../types';
-import { soundService } from '../services/soundService';
 import { formatGainLoss, formatCurrency } from '../utils/formatters';
 
 interface GrowthHistoryChartProps {
@@ -25,16 +24,23 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
   const { language } = useLanguage();
   const isHe = language === 'he';
 
-  const totalDeposited = Math.max(10, child.totalDeposited);
+  // Account for withdrawals accurately so net capital matches lifetimeNetGainLoss
+  const netInvestedBaseline = Math.max(0, child.totalDeposited - child.totalWithdrawn);
   const currentNetWorth = accountStatus.totalNetWorth;
+  const hasMarketExposure = accountStatus.investedValue > 0;
   const isOverallPositive = accountStatus.lifetimeNetGainLoss >= 0;
 
-  // Generate 8 realistic weekly snapshots leading up to current balance
-  const weekPoints: WeekPoint[] = React.useMemo(() => {
-    const points: WeekPoint[] = [];
-    const count = 8;
-    const netGrowth = currentNetWorth - totalDeposited;
+  const weeksSinceCreated = useMemo(() => {
+    const createdMs = new Date(child.createdAt).getTime();
+    if (!Number.isFinite(createdMs)) return 0;
+    const days = Math.max(0, Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24)));
+    return Math.floor(days / 7);
+  }, [child.createdAt]);
 
+  const weekPoints: WeekPoint[] = useMemo(() => {
+    const points: WeekPoint[] = [];
+    const count = Math.max(2, Math.min(8, weeksSinceCreated + 1));
+    const netGrowth = currentNetWorth - netInvestedBaseline;
     const now = new Date();
 
     for (let i = 0; i < count; i++) {
@@ -48,19 +54,23 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
 
       let val: number;
       if (i === 0) {
-        val = totalDeposited * 0.98;
+        val = netInvestedBaseline;
       } else if (i === count - 1) {
         val = currentNetWorth;
+      } else if (!hasMarketExposure && Math.abs(netGrowth) < 0.01) {
+        // Pure uninvested cash stays flat without fabricating artificial losses
+        val = netInvestedBaseline;
       } else {
-        // Curve smoothly towards currentNetWorth with subtle realistic market wiggle
         const progress = i / (count - 1);
-        const wiggle = Math.sin(i * 1.5) * (totalDeposited * 0.025);
-        val = totalDeposited + netGrowth * Math.pow(progress, 1.2) + wiggle;
+        const amplitude = Math.min(Math.abs(netGrowth) * 0.35, netInvestedBaseline * 0.015);
+        const wiggle = Math.sin(i * 1.5) * amplitude;
+        val = netInvestedBaseline + netGrowth * Math.pow(progress, 1.15) + wiggle;
       }
 
-      val = Math.max(1, Number(val.toFixed(2)));
-      const change = val - totalDeposited;
-      const changePercent = totalDeposited > 0 ? (change / totalDeposited) * 100 : 0;
+      val = Math.max(0, Number(val.toFixed(2)));
+      const change = Number((val - netInvestedBaseline).toFixed(2));
+      const changePercent =
+        netInvestedBaseline > 0 ? Number(((change / netInvestedBaseline) * 100).toFixed(1)) : 0;
 
       points.push({
         weekNum: i + 1,
@@ -70,26 +80,29 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
         },
         dateLabel: dateStr,
         value: val,
-        change: Number(change.toFixed(2)),
-        changePercent: Number(changePercent.toFixed(1)),
+        change,
+        changePercent,
       });
     }
 
     return points;
-  }, [totalDeposited, currentNetWorth, isHe]);
+  }, [netInvestedBaseline, currentNetWorth, hasMarketExposure, isHe]);
 
-  // Active hovered point (default to latest point)
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(weekPoints.length - 1);
-  const activePoint = hoveredIdx !== null ? weekPoints[hoveredIdx] : weekPoints[weekPoints.length - 1];
+  const activePoint =
+    hoveredIdx !== null && weekPoints[hoveredIdx]
+      ? weekPoints[hoveredIdx]
+      : weekPoints[weekPoints.length - 1];
 
-  // SVG dimensions
   const svgW = 460;
   const svgH = 140;
   const padX = 24;
   const padY = 20;
 
-  const minVal = Math.min(...weekPoints.map((p) => p.value)) * 0.96;
-  const maxVal = Math.max(...weekPoints.map((p) => p.value)) * 1.04;
+  const rawMin = Math.min(...weekPoints.map((p) => p.value));
+  const rawMax = Math.max(...weekPoints.map((p) => p.value));
+  const minVal = rawMin === rawMax ? Math.max(0, rawMin - 5) : rawMin * 0.96;
+  const maxVal = rawMin === rawMax ? rawMax + 5 : rawMax * 1.04;
   const valRange = maxVal - minVal || 1;
 
   const getCoordinates = (p: WeekPoint, i: number) => {
@@ -100,15 +113,16 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
 
   const pointsCoords = weekPoints.map((p, i) => getCoordinates(p, i));
   const pointsStr = pointsCoords.map((c) => `${c.x},${c.y}`).join(' ');
-
   const activeCoord = activePoint ? pointsCoords[weekPoints.indexOf(activePoint)] : null;
+  const activeFmt = activePoint
+    ? formatGainLoss(activePoint.change, activePoint.changePercent)
+    : null;
 
   return (
     <div className="bg-slate-50/80 rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between">
       {/* Header with Live Tooltip */}
       <div className="flex items-center justify-end gap-3 mb-2 min-h-6">
-        {/* Dynamic Hover Tooltip Info Pill */}
-        {activePoint && (
+        {activePoint && activeFmt && (
           <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-xl border border-slate-200 shadow-xs animate-in fade-in duration-100">
             <span className="text-xs font-bold text-slate-500">
               {isHe ? activePoint.label.he : activePoint.label.en} ({activePoint.dateLabel}):
@@ -118,11 +132,9 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
             </span>
             <span
               dir="ltr"
-              className={`text-[11px] font-black flex items-center gap-0.5 ${
-                formatGainLoss(activePoint.change, activePoint.changePercent).textClasses
-              }`}
+              className={`text-[11px] font-black flex items-center gap-0.5 ${activeFmt.textClasses}`}
             >
-              {formatGainLoss(activePoint.change, activePoint.changePercent).combined}
+              {activeFmt.combined}
             </span>
           </div>
         )}
@@ -136,18 +148,24 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
         >
           <defs>
             <linearGradient id="growthGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isOverallPositive ? '#10B981' : '#F43F5E'} stopOpacity="0.35" />
-              <stop offset="100%" stopColor={isOverallPositive ? '#10B981' : '#F43F5E'} stopOpacity="0.0" />
+              <stop
+                offset="0%"
+                stopColor={isOverallPositive ? '#10B981' : '#F43F5E'}
+                stopOpacity="0.35"
+              />
+              <stop
+                offset="100%"
+                stopColor={isOverallPositive ? '#10B981' : '#F43F5E'}
+                stopOpacity="0.0"
+              />
             </linearGradient>
           </defs>
 
-          {/* Background Area Fill */}
           <polygon
             points={`${padX},${svgH - padY} ${pointsStr} ${svgW - padX},${svgH - padY}`}
             fill="url(#growthGrad)"
           />
 
-          {/* Smooth Trend Polyline */}
           <polyline
             fill="none"
             stroke={isOverallPositive ? '#10B981' : '#F43F5E'}
@@ -157,7 +175,6 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
             points={pointsStr}
           />
 
-          {/* Vertical guideline on hovered point */}
           {activeCoord && (
             <line
               x1={activeCoord.x}
@@ -170,7 +187,6 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
             />
           )}
 
-          {/* Interactive Hoverable Points */}
           {weekPoints.map((p, i) => {
             const coord = pointsCoords[i];
             const isActive = hoveredIdx === i;
@@ -178,17 +194,12 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
             return (
               <g
                 key={p.weekNum}
-                onMouseEnter={() => {
-                  soundService.playClick();
-                  setHoveredIdx(i);
-                }}
+                onMouseEnter={() => setHoveredIdx(i)}
                 onClick={() => setHoveredIdx(i)}
                 className="cursor-pointer"
               >
-                {/* Invisible large touch target */}
                 <circle cx={coord.x} cy={coord.y} r="14" fill="transparent" />
 
-                {/* Outer halo when active */}
                 {isActive && (
                   <circle
                     cx={coord.x}
@@ -200,7 +211,6 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
                   />
                 )}
 
-                {/* Visible point circle */}
                 <circle
                   cx={coord.x}
                   cy={coord.y}
@@ -216,7 +226,7 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
         </svg>
 
         {/* X-Axis Week Labels */}
-        <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold px-3 pt-1">
+        <div dir="ltr" className="flex justify-between items-center text-[10px] text-slate-400 font-bold px-3 pt-1">
           {weekPoints.map((p, i) => (
             <span
               key={p.weekNum}
@@ -233,8 +243,8 @@ export const GrowthHistoryChart: React.FC<GrowthHistoryChartProps> = ({
 
       <div className="text-[11px] text-slate-400 text-center font-medium mt-2">
         {isHe
-          ? '💡 העבר את העכבר על הנקודות כדי לראות כמה שווה התיק בכל שבוע!'
-          : '💡 Hover over any point to inspect your portfolio balance each week!'}
+          ? 'העבר את העכבר על הנקודות כדי לבדוק את שווי התיק בכל שבוע'
+          : 'Hover over any point to inspect your portfolio balance each week'}
       </div>
     </div>
   );

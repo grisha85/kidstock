@@ -16,3 +16,7 @@
 ## 3. Trading & Modal UX
 - Auto-close modals upon successful trade execution (Buy or Sell) to return the user directly to their updated dashboard.
 - Always provide clean liquidation options (e.g. "Sell All (100%)") without trapped state loops.
+
+## 4. Communication & Visualizations
+- **Be compact with answers**: Keep responses concise, direct, and free of unnecessary filler.
+- **Use visualizations**: Prefer structured visual formats—tables, Mermaid flow charts, architecture diagrams, and state machine diagrams—whenever explaining flows, data, comparisons, or system behavior.

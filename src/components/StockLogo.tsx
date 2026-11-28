@@ -83,7 +83,7 @@ export const StockLogo: React.FC<StockLogoProps> = ({
 }) => {
   const stockDomain = domain || STOCK_DOMAINS[ticker.toUpperCase()] || `${ticker.toLowerCase()}.com`;
   const [imgError, setImgError] = useState(false);
-  const [useBackupSource, setUseBackupSource] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   // Size styling classes
   const sizeClasses = {
@@ -93,20 +93,8 @@ export const StockLogo: React.FC<StockLogoProps> = ({
     xl: 'w-20 h-20 rounded-3xl text-4xl p-2.5',
   }[size];
 
-  // Primary URL: Google 128px high-res favicon (never blocked, high availability)
-  // Secondary fallback: Clearbit Logo API
-  const primaryUrl = `https://www.google.com/s2/favicons?domain=${stockDomain}&sz=128`;
-  const backupUrl = `https://logo.clearbit.com/${stockDomain}`;
-
-  const currentUrl = useBackupSource ? backupUrl : primaryUrl;
-
-  const handleImgError = () => {
-    if (!useBackupSource) {
-      setUseBackupSource(true);
-    } else {
-      setImgError(true);
-    }
-  };
+  // Google 128px high-res favicon with strict no-referrer privacy header
+  const primaryUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(stockDomain)}&sz=128`;
 
   return (
     <div
@@ -114,13 +102,22 @@ export const StockLogo: React.FC<StockLogoProps> = ({
       title={`${name} (${ticker})`}
     >
       {!imgError ? (
-        <img
-          src={currentUrl}
-          alt={`${name} logo`}
-          onError={handleImgError}
-          loading="lazy"
-          className="w-full h-full object-contain filter drop-shadow-xs transition-transform duration-200 group-hover:scale-105"
-        />
+        <>
+          {!isLoaded && (
+            <span className="text-[11px] font-black text-slate-400">{ticker}</span>
+          )}
+          <img
+            src={primaryUrl}
+            alt={`${name} logo`}
+            referrerPolicy="no-referrer"
+            decoding="async"
+            onLoad={() => setIsLoaded(true)}
+            onError={() => setImgError(true)}
+            className={`w-full h-full object-contain filter drop-shadow-xs transition-all duration-200 group-hover:scale-105 ${
+              isLoaded ? 'opacity-100' : 'opacity-0 absolute'
+            }`}
+          />
+        </>
       ) : (
         <span className="flex items-center justify-center">{emoji}</span>
       )}

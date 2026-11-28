@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile } from '../types';
-import { AuthUser } from '../services/authService';
+import { AuthSessionUser } from '../services/firebaseAuthService';
 import { soundService } from '../services/soundService';
+import { UserAvatar } from './UserAvatar';
+import { formatCurrency } from '../utils/formatters';
 import { Volume2, VolumeX, Users, ChevronDown, Check, LogOut } from 'lucide-react';
 
 interface HeaderProps {
@@ -10,9 +12,10 @@ interface HeaderProps {
   profiles: ChildProfile[];
   onSelectChild: (childId: string) => void;
   onOpenParentPortal: () => void;
+  isParentUser?: boolean;
   isParentMode: boolean;
   onExitParentMode: () => void;
-  currentUser?: AuthUser | null;
+  currentUser?: AuthSessionUser | null;
   onOpenSignIn?: () => void;
   onSignOut?: () => void;
   onOpenHowItWorks?: () => void;
@@ -23,6 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
   profiles,
   onSelectChild,
   onOpenParentPortal,
+  isParentUser = true,
   isParentMode,
   onExitParentMode,
   currentUser,
@@ -76,25 +80,34 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative shrink-0">
             <button
               onClick={() => {
+                if (!isParentUser) return;
                 soundService.playClick();
                 setIsChildDropdownOpen(!isChildDropdownOpen);
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-all shadow-xs group"
+              className={`flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-slate-100 border border-slate-300 transition-all shadow-xs group ${
+                isParentUser ? 'hover:bg-slate-200 cursor-pointer' : 'cursor-default'
+              }`}
             >
-              <span className="text-base sm:text-lg">{currentChild.avatar}</span>
+              <UserAvatar
+                seed={currentChild.googleEmail || currentChild.id}
+                name={currentChild.name}
+                size="sm"
+              />
               <div className="text-left rtl:text-right">
                 <span className="font-bold text-xs sm:text-sm text-slate-800 block leading-tight">
                   {currentChild.name}
                 </span>
                 <span className="text-[10px] sm:text-xs text-emerald-600 font-semibold block leading-none">
-                  ${currentChild.cashBalance.toFixed(2)}
+                  {formatCurrency(currentChild.cashBalance)}
                 </span>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-transform" />
+              {isParentUser && (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-transform" />
+              )}
             </button>
 
             {/* Dropdown Menu */}
-            {isChildDropdownOpen && (
+            {isParentUser && isChildDropdownOpen && (
               <div className="absolute top-full mt-2 left-0 sm:left-auto sm:right-0 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-3 py-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                   {t.nav.switchKid}
@@ -112,12 +125,16 @@ export const Header: React.FC<HeaderProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-lg">{p.avatar}</span>
+                      <UserAvatar
+                        seed={p.googleEmail || p.id}
+                        name={p.name}
+                        size="sm"
+                      />
                       <span>{p.name}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-emerald-600 font-medium">
-                        ${p.cashBalance.toFixed(2)}
+                        {formatCurrency(p.cashBalance)}
                       </span>
                       {p.id === currentChild.id && <Check className="w-4 h-4 text-blue-600" />}
                     </div>

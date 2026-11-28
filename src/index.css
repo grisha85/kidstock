@@ -1,8 +1,42 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  --color-kid-blue: #2563EB;
+  --color-kid-sky: #38BDF8;
+  --color-kid-green: #10B981;
+  --color-kid-emerald: #059669;
+  --color-kid-yellow: #F59E0B;
+  --color-kid-amber: #D97706;
+  --color-kid-purple: #8B5CF6;
+  --color-kid-pink: #EC4899;
+  --color-kid-orange: #F97316;
+  --color-kid-red: #EF4444;
+  --color-kid-bg: #F8FAFC;
+  --color-kid-card: #FFFFFF;
+  --color-kid-darkBg: #0F172A;
+  --color-kid-darkCard: #1E293B;
+
+  --font-display: 'Fredoka', 'Rubik', ui-rounded, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  --shadow-kid: 0 8px 24px -4px rgba(0, 0, 0, 0.08), 0 4px 8px -2px rgba(0, 0, 0, 0.04);
+  --shadow-kid-hover: 0 16px 32px -4px rgba(0, 0, 0, 0.12), 0 8px 16px -2px rgba(0, 0, 0, 0.06);
+  --shadow-kid-button: 0 4px 0px 0px rgba(0, 0, 0, 0.15);
+}
 
 @layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-slate-200, currentColor);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   body {
     font-family: 'Fredoka', 'Rubik', system-ui, -apple-system, sans-serif;
   }

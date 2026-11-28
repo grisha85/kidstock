@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { portfolioEngine } from './services/portfolioEngine';
 import { marketService } from './services/marketService';
-import { googleDriveFolderService } from './services/googleDriveFolderService';
-import { authService, AuthUser } from './services/authService';
+import { firebaseAuthService, AuthSessionUser } from './services/firebaseAuthService';
+import { firestoreSyncService } from './services/firestoreSyncService';
 import { FamilyData, ChildProfile, AggregatedHolding, AccountStatus } from './types';
 
 import { Header } from './components/Header';
@@ -17,8 +17,12 @@ import { PostTradeCelebrationModal, TradeLessonInfo } from './components/PostTra
 
 export const App: React.FC = () => {
   // Auth state: Google user or guest
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(authService.getUser());
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(authService.isAuthenticated());
+  const [currentUser, setCurrentUser] = useState<AuthSessionUser | null>(firebaseAuthService.getUser());
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(firebaseAuthService.isAuthenticated());
+  const [isParentUser, setIsParentUser] = useState<boolean>(() => {
+    const u = firebaseAuthService.getUser();
+    return u?.isDemo ? Boolean(u.isParent) : false;
+  });
   const [isSignInModalOpen, setIsSignInModalOpen] = useState<boolean>(false);
 
   // Core Family Data State (Auto-persists in LocalStorage and syncs with Google Sheet)
@@ -57,26 +61,54 @@ export const App: React.FC = () => {
 
   // Subscribe to live portfolio, auth changes, and market tick updates
   useEffect(() => {
-    // Check for fresh remote data from Google Drive / Sheets on load
-    if (googleDriveFolderService.isConnected()) {
-      googleDriveFolderService.pullFromDrive().then((res) => {
-        if (res.success) {
-          setFamilyData(portfolioEngine.getFamilyData());
-        }
-      });
-    }
-
-    const unsubAuth = authService.subscribe((user) => {
+    const unsubAuth = firebaseAuthService.subscribe((user) => {
       setCurrentUser(user);
-      setIsAuthenticated(authService.isAuthenticated());
+      setIsAuthenticated(firebaseAuthService.isAuthenticated());
+      if (user?.isDemo) {
+        const parentDemo = Boolean(user.isParent);
+        setIsParentUser(parentDemo);
+        portfolioEngine.setParentAuthorized(parentDemo);
+        if (!parentDemo) {
+          setIsParentPortalOpen(false);
+        }
+        if (portfolioEngine.getFamilyData().profiles.length === 0) {
+          portfolioEngine.loadFamilyData({
+            currencySymbol: '$',
+            profiles: [
+              {
+                id: 'demo_child_1',
+                name: 'Leo',
+                googleEmail: 'leo@example.com',
+                avatar: 'identicon',
+                color: '#3B82F6',
+                cashBalance: 50,
+                totalDeposited: 50,
+                totalWithdrawn: 0,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+            buyLots: [],
+            transactions: [],
+            lastSync: new Date().toISOString(),
+          });
+        }
+      } else if (user?.email) {
+        void firestoreSyncService.initForUser(user.email).then((res) => {
+          setIsParentUser(res.isParent);
+          portfolioEngine.setParentAuthorized(res.isParent);
+          if (res.childProfile) {
+            setCurrentChildId(res.childProfile.id);
+            setIsParentPortalOpen(false);
+          }
+        });
+      }
       setFamilyData(portfolioEngine.getFamilyData());
     });
 
-    const unsubPortfolio = portfolioEngine.subscribe((newData) => {
+    const unsubPortfolio = portfolioEngine.subscribe((newData: FamilyData, meta) => {
       setFamilyData(newData);
-      // Auto-sync with Google Drive KidStock directory in background
-      if (googleDriveFolderService.isConnected()) {
-        googleDriveFolderService.pushToDrive();
+      if (meta?.source !== 'remote' && firestoreSyncService.isConnected()) {
+        void firestoreSyncService.syncEntireFamily(newData);
       }
     });
 
@@ -91,6 +123,13 @@ export const App: React.FC = () => {
       unsubMarket();
     };
   }, []);
+
+  // Process any due monthly recurring deposits when parent session is active and profiles are hydrated
+  useEffect(() => {
+    if (isParentUser && familyData.profiles.length > 0 && familyData.recurringDeposits) {
+      portfolioEngine.processRecurringDeposits();
+    }
+  }, [isParentUser, familyData.profiles.length, familyData.recurringDeposits]);
 
   const currentChild: ChildProfile | null =
     familyData.profiles.find((p) => p.id === currentChildId) || familyData.profiles[0] || null;
@@ -120,7 +159,7 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onSignedIn={() => {
           setIsAuthenticated(true);
-          setCurrentUser(authService.getUser());
+          setCurrentUser(firebaseAuthService.getUser());
           setFamilyData(portfolioEngine.getFamilyData());
         }}
       />
@@ -134,13 +173,16 @@ export const App: React.FC = () => {
         currentChild={currentChild}
         profiles={familyData.profiles}
         onSelectChild={(id) => setCurrentChildId(id)}
-        onOpenParentPortal={() => setIsParentPortalOpen(true)}
-        isParentMode={isParentPortalOpen}
+        onOpenParentPortal={() => {
+          if (isParentUser) setIsParentPortalOpen(true);
+        }}
+        isParentUser={isParentUser}
+        isParentMode={isParentPortalOpen && isParentUser}
         onExitParentMode={() => setIsParentPortalOpen(false)}
         currentUser={currentUser}
         onOpenSignIn={() => setIsSignInModalOpen(true)}
         onSignOut={() => {
-          authService.signOut();
+          firebaseAuthService.signOut();
           setIsSignInModalOpen(false);
           setIsParentPortalOpen(false);
         }}
@@ -149,7 +191,7 @@ export const App: React.FC = () => {
 
       {/* ONE UNIFIED PAGE FOR THE KID */}
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {currentChild && (
+        {currentChild ? (
           <KidDashboard
             child={currentChild}
             accountStatus={accountStatus}
@@ -160,6 +202,25 @@ export const App: React.FC = () => {
             onStartTour={handleStartTour}
             onDismissTour={handleDismissTour}
           />
+        ) : (
+          <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 text-center max-w-lg mx-auto mt-10 shadow-xs space-y-4">
+            <h2 className="text-xl font-black text-slate-900">
+              {isParentUser ? 'No Child Profiles Yet' : 'Loading Portfolio...'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {isParentUser
+                ? 'Open the Parent Portal to add your first child and link their Gmail account.'
+                : 'Connecting to your family portfolio in Firebase...'}
+            </p>
+            {isParentUser && (
+              <button
+                onClick={() => setIsParentPortalOpen(true)}
+                className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition-colors"
+              >
+                Open Parent Portal
+              </button>
+            )}
+          </div>
         )}
       </main>
 
@@ -212,7 +273,7 @@ export const App: React.FC = () => {
           currentUser={currentUser}
           onSignedIn={() => {
             setIsAuthenticated(true);
-            setCurrentUser(authService.getUser());
+            setCurrentUser(firebaseAuthService.getUser());
             setIsSignInModalOpen(false);
             setFamilyData(portfolioEngine.getFamilyData());
           }}

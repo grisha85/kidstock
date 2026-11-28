@@ -6,7 +6,6 @@ import { soundService } from '../services/soundService';
 import {
   X,
   History,
-  Download,
   Filter,
   ArrowDownLeft,
   ArrowUpRight,
@@ -28,30 +27,6 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const [activeFilter, setActiveFilter] = useState<'all' | 'cash' | 'buys' | 'sells'>('all');
 
   const transactions = portfolioEngine.getTransactions(child?.id, activeFilter);
-
-  const handleDownloadCsv = () => {
-    soundService.playClick();
-    const csv = portfolioEngine.exportTransactionsCsv(child?.id);
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kidstock-transactions-${child?.name || 'all'}-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleDownloadJson = () => {
-    soundService.playClick();
-    const json = JSON.stringify(transactions, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kidstock-transactions-${child?.name || 'all'}-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
@@ -127,24 +102,6 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               }`}
             >
               {t.history.filterSells}
-            </button>
-          </div>
-
-          {/* Export Buttons */}
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <button
-              onClick={handleDownloadCsv}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-xs transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{t.history.downloadCsv}</span>
-            </button>
-            <button
-              onClick={handleDownloadJson}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-xs transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-blue-600" />
-              <span>{t.history.downloadJson}</span>
             </button>
           </div>
         </div>

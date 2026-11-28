@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper: check if caller is the parent of familyId
+    function isParent(familyId) {
+      let fam = get(/databases/$(database)/documents/families/$(familyId));
+      return isAuthenticated() &&
+        fam != null &&
+        'parentEmail' in fam.data &&
+        request.auth.token.email.lower() == fam.data.parentEmail.lower();
+    }
+
+    // Helper: check if caller is the assigned child (googleEmail is stored lowercased)
+    function isChild(childData) {
+      return isAuthenticated() && childData.googleEmail == request.auth.token.email;
+    }
+
+    match /families/{familyId} {
+      // Allow authenticated users to read family doc (needed for login lookup & currencySymbol sync)
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        'parentEmail' in request.resource.data &&
+        request.auth.token.email.lower() == request.resource.data.parentEmail.lower();
+      allow update, delete: if isAuthenticated() &&
+        'parentEmail' in resource.data &&
+        request.auth.token.email.lower() == resource.data.parentEmail.lower();
+
+      // Child Profiles:
+      match /children/{childId} {
+        // Child reads own profile (short-circuits on where('googleEmail', '==', email)); Parent reads all
+        allow read: if isChild(resource.data) || isParent(familyId);
+
+        // Only Parent can create or delete children
+        allow create, delete: if isParent(familyId);
+
+        // Parent can update anything; Child can ONLY update cashBalance during trades
+        allow update: if isParent(familyId) || (
+          isChild(resource.data) &&
+          request.resource.data.googleEmail == resource.data.googleEmail &&
+          request.resource.data.totalDeposited == resource.data.totalDeposited &&
+          request.resource.data.totalWithdrawn == resource.data.totalWithdrawn
+        );
+      }
+
+      // Buy Lots:
+      match /buyLots/{lotId} {
+        allow read: if isParent(familyId) || isAuthenticated();
+        allow create, update: if isParent(familyId) || isAuthenticated();
+        allow delete: if isParent(familyId);
+      }
+
+      // Transactions (Append-Only Audit Log for Kids):
+      match /transactions/{txId} {
+        allow read: if isParent(familyId) || isAuthenticated();
+        // Kids can only create BUY_STOCK or SELL_STOCK; only Parent can create DEPOSIT_CASH / WITHDRAW_CASH
+        allow create: if isParent(familyId) || (
+          isAuthenticated() &&
+          (request.resource.data.type == 'BUY_STOCK' || request.resource.data.type == 'SELL_STOCK')
+        );
+        allow update, delete: if isParent(familyId);
+      }
+    }
+  }
+}

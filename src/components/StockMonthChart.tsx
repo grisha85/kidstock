@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { StockInfo } from '../types';
 import { Calendar } from 'lucide-react';
-import { soundService } from '../services/soundService';
 import { formatGainLoss, formatCurrency } from '../utils/formatters';
 
 interface StockMonthChartProps {
@@ -19,36 +18,36 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
   const { language } = useLanguage();
   const isHe = language === 'he';
 
-  const basePrice = stock.currentPrice;
-
-  // Generate 16 realistic daily/weekly closing prices over the past 30 days
-  const points: MonthDataPoint[] = useMemo(() => {
+  // Anchor historical 29-day series to static stock.previousClose & ticker seed
+  // so past historical daily closes remain invariant across 5s live price ticks.
+  const historicalPoints = useMemo(() => {
     const list: MonthDataPoint[] = [];
     const count = 16;
     const now = new Date();
+    const anchorClose = stock.previousClose || stock.currentPrice;
+    const tickerSeed = stock.ticker
+      .split('')
+      .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
-    // Overall trend roughly aligns with stock.dailyChangePercent or realistic monthly momentum
-    const monthlyTrendPct = (stock.dailyChangePercent * 1.8) + (stock.peRatio > 25 ? 4.5 : 2.0);
-    const startPrice = Math.max(1, basePrice / (1 + monthlyTrendPct / 100));
+    const monthlyTrendPct = (stock.peRatio > 25 ? 4.2 : 2.1) + ((tickerSeed % 7) - 3) * 0.8;
+    const startPrice = Math.max(1, anchorClose / (1 + monthlyTrendPct / 100));
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count - 1; i++) {
       const daysAgo = Math.round(((count - 1 - i) / (count - 1)) * 30);
       const d = new Date(now);
       d.setDate(d.getDate() - daysAgo);
 
       const monthName = d.toLocaleString(isHe ? 'he-IL' : 'en-US', { month: 'short' });
       const dayNum = d.getDate();
-      const dateStr = i === count - 1 ? (isHe ? 'היום' : 'Today') : `${monthName} ${dayNum}`;
+      const dateStr = `${monthName} ${dayNum}`;
 
       let p: number;
       if (i === 0) {
         p = startPrice;
-      } else if (i === count - 1) {
-        p = basePrice;
       } else {
         const progress = i / (count - 1);
-        const wave = Math.sin(i * 1.1) * (basePrice * 0.022);
-        p = startPrice + (basePrice - startPrice) * progress + wave;
+        const wave = Math.sin(i * 1.1 + (tickerSeed % 5)) * (anchorClose * 0.018);
+        p = startPrice + (anchorClose - startPrice) * progress + wave;
       }
 
       list.push({
@@ -59,21 +58,36 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
     }
 
     return list;
-  }, [basePrice, stock.dailyChangePercent, stock.peRatio, isHe]);
+  }, [stock.ticker, stock.previousClose, stock.peRatio, isHe]);
+
+  // Only Today's point reflects live intraday ticks
+  const points: MonthDataPoint[] = useMemo(
+    () => [
+      ...historicalPoints,
+      {
+        index: historicalPoints.length,
+        dateLabel: isHe ? 'היום' : 'Today',
+        price: stock.currentPrice,
+      },
+    ],
+    [historicalPoints, stock.currentPrice, isHe]
+  );
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(points.length - 1);
-  const activePoint = hoveredIdx !== null ? points[hoveredIdx] : points[points.length - 1];
+  const activePoint =
+    hoveredIdx !== null && points[hoveredIdx]
+      ? points[hoveredIdx]
+      : points[points.length - 1];
 
-  const firstPrice = points[0]?.price || basePrice;
-  const monthGainDollars = basePrice - firstPrice;
+  const firstPrice = points[0]?.price || stock.currentPrice;
+  const monthGainDollars = stock.currentPrice - firstPrice;
   const isMonthPositive = monthGainDollars >= 0;
 
-  // Active point change relative to month start
   const activeDiff = activePoint ? activePoint.price - firstPrice : monthGainDollars;
   const activeDiffPct = firstPrice > 0 ? (activeDiff / firstPrice) * 100 : 0;
+  const activeFmt = formatGainLoss(activeDiff, activeDiffPct);
 
-  // SVG dimensions
-  const svgW = 420;
+  const svgW = 640;
   const svgH = 110;
   const padX = 16;
   const padY = 16;
@@ -94,14 +108,12 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
 
   return (
     <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/90 shadow-xs mb-4">
-      {/* Header Info */}
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
           <Calendar className="w-3.5 h-3.5 text-blue-600" />
           <span>{isHe ? 'ביצועי חודש אחרון (1M):' : 'Last Month Performance (1M):'}</span>
         </div>
 
-        {/* Live Hover Tooltip / Month Gain */}
         <div className="flex items-center gap-2 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
           <span className="text-[11px] font-bold text-slate-500">
             {activePoint.dateLabel}:
@@ -111,20 +123,17 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
           </span>
           <span
             dir="ltr"
-            className={`text-[11px] font-black flex items-center ${
-              formatGainLoss(activeDiff, activeDiffPct).textClasses
-            }`}
+            className={`text-[11px] font-black flex items-center ${activeFmt.textClasses}`}
           >
-            {formatGainLoss(activeDiff, activeDiffPct).combined}
+            {activeFmt.combined}
           </span>
         </div>
       </div>
 
-      {/* SVG Chart */}
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full h-24 overflow-visible select-none"
+          className="w-full h-auto overflow-visible select-none"
         >
           <defs>
             <linearGradient id={`stockGrad_${stock.ticker}`} x1="0" y1="0" x2="0" y2="1">
@@ -141,13 +150,11 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
             </linearGradient>
           </defs>
 
-          {/* Area Fill */}
           <polygon
             points={`${padX},${svgH - padY} ${pointsStr} ${svgW - padX},${svgH - padY}`}
             fill={`url(#stockGrad_${stock.ticker})`}
           />
 
-          {/* Line */}
           <polyline
             fill="none"
             stroke={isMonthPositive ? '#10B981' : '#F43F5E'}
@@ -157,7 +164,6 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
             points={pointsStr}
           />
 
-          {/* Guideline */}
           {activeCoord && (
             <line
               x1={activeCoord.x}
@@ -170,7 +176,6 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
             />
           )}
 
-          {/* Points */}
           {points.map((p, i) => {
             const coord = coords[i];
             const isActive = hoveredIdx === i;
@@ -178,10 +183,7 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
             return (
               <g
                 key={p.index}
-                onMouseEnter={() => {
-                  soundService.playClick();
-                  setHoveredIdx(i);
-                }}
+                onMouseEnter={() => setHoveredIdx(i)}
                 onClick={() => setHoveredIdx(i)}
                 className="cursor-pointer"
               >
@@ -200,8 +202,7 @@ export const StockMonthChart: React.FC<StockMonthChartProps> = ({ stock }) => {
           })}
         </svg>
 
-        {/* X-Axis Labels */}
-        <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold px-2 pt-0.5">
+        <div dir="ltr" className="flex justify-between items-center text-[10px] text-slate-400 font-bold px-2 pt-0.5">
           <span>{isHe ? 'לפני 30 יום' : '30 Days Ago'}</span>
           <span>{isHe ? 'לפני שבועיים' : '2 Weeks Ago'}</span>
           <span className="text-blue-600 font-extrabold">{isHe ? 'היום' : 'Today'}</span>

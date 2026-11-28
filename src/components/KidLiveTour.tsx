@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { soundService } from '../services/soundService';
 import confetti from 'canvas-confetti';
-import { X } from 'lucide-react';
+import { X, Award } from 'lucide-react';
 
 export interface TourStep {
   id: string;
@@ -180,8 +180,8 @@ export const KidLiveTour: React.FC<KidLiveTourProps> = ({ onClose, onComplete })
     return (
       <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
         <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-100 text-amber-600 flex items-center justify-center text-3xl mb-4 shadow-inner">
-            🏅
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-100 text-amber-600 flex items-center justify-center mb-4 shadow-inner">
+            <Award className="w-8 h-8" />
           </div>
           <h3 className="text-2xl font-black text-slate-900 mb-2">
             {t.howItWorks.tourBadgeUnlocked}
@@ -195,7 +195,7 @@ export const KidLiveTour: React.FC<KidLiveTourProps> = ({ onClose, onComplete })
             onClick={onClose}
             className="w-full py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black text-sm shadow-md hover:from-blue-700 hover:to-indigo-700 transition-all transform hover:scale-[1.02]"
           >
-            {isHe ? 'בואו נתחיל להשקיע! 🚀' : "Let's Start Investing! 🚀"}
+            {isHe ? 'בואו נתחיל להשקיע!' : "Let's Start Investing!"}
           </button>
         </div>
       </div>

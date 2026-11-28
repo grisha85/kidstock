@@ -51,8 +51,8 @@ const INDICATOR_EXPLAINERS: Record<IndicatorType, ExplainerDetail> = {
       he: 'מה זו תנודתיות במחיר?',
     },
     analogy: {
-      en: 'Some amusement park rides are calm carousel ponies for toddlers, while others are mega looping rollercoasters that turn you upside down at 80 miles per hour!',
-      he: 'חלק מהמתקנים בלונה פארק הם סוסי עץ רגועים לקטנטנים, וחלק הם רכבות הרים מסחררות עם לופים באוויר במהירות שיא!',
+      en: 'Volatility measures how sharply a stock moves day to day—similar to cruising on a smooth highway versus riding a high-speed rollercoaster with steep climbs and drops.',
+      he: 'תנודתיות מודדת עד כמה מחיר המניה זז בחדות מיום ליום—בדומה לנסיעה חלקה בכביש מהיר לעומת רכבת הרים מהירה עם עליות וירידות חדות.',
     },
     whatItMeansForYou: {
       en: 'Low volatility stocks (Apple, Coca-Cola) are very stable. High volatility stocks (Roblox, Tesla) can swing quickly. Holding a mix helps balance your portfolio.',

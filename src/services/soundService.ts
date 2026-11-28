@@ -125,6 +125,31 @@ class SoundService {
     }
   }
 
+  public playSuccess() {
+    this.playTradeSuccess();
+  }
+
+  public playError() {
+    if (this.isMuted) return;
+    try {
+      this.initContext();
+      if (!this.audioCtx) return;
+      const now = this.audioCtx.currentTime;
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
+    } catch {
+      // ignore
+    }
+  }
+
   /**
    * Fire celebration confetti across the screen
    */

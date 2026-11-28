@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { soundService } from '../services/soundService';
+import { formatCurrency, getActiveCurrencySymbol } from '../utils/formatters';
 import {
   X,
   TrendingUp,
@@ -17,6 +18,7 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
 }) => {
   const { language, t } = useLanguage();
   const isHe = language === 'he';
+  const sym = getActiveCurrencySymbol();
 
   const [activeTab, setActiveTab] = useState<'tour' | 'stories'>('tour');
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -34,7 +36,7 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
           <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center text-3xl shadow-xs animate-bounce">
             🧒
           </div>
-          <span className="text-2xl text-emerald-600 font-black">➔ $20 ➔</span>
+          <span dir="ltr" className="text-2xl text-emerald-600 font-black">➔ {sym}20 ➔</span>
           <div className="w-16 h-16 rounded-2xl bg-blue-100 flex items-center justify-center text-3xl shadow-xs">
             👨
           </div>
@@ -57,17 +59,17 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
           <div className="p-3 bg-white rounded-xl shadow-xs border border-slate-200 text-center">
             <span className="text-2xl block mb-1">🟥</span>
             <span className="text-xs font-black">Roblox</span>
-            <span className="text-[10px] text-emerald-600 font-bold block">$5.00</span>
+            <span className="text-[10px] text-emerald-600 font-bold block">{formatCurrency(5)}</span>
           </div>
           <div className="p-3 bg-white rounded-xl shadow-xs border border-slate-200 text-center">
             <span className="text-2xl block mb-1">🍏</span>
             <span className="text-xs font-black">Apple</span>
-            <span className="text-[10px] text-emerald-600 font-bold block">$10.00</span>
+            <span className="text-[10px] text-emerald-600 font-bold block">{formatCurrency(10)}</span>
           </div>
           <div className="p-3 bg-white rounded-xl shadow-xs border border-slate-200 text-center">
             <span className="text-2xl block mb-1">🏰</span>
             <span className="text-xs font-black">Disney</span>
-            <span className="text-[10px] text-emerald-600 font-bold block">$5.00</span>
+            <span className="text-[10px] text-emerald-600 font-bold block">{formatCurrency(5)}</span>
           </div>
         </div>
       ),
