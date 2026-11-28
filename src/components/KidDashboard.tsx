@@ -503,6 +503,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
          ========================================================================= */}
       <div
         data-tour="stock-market"
+        style={{ overflowAnchor: 'none' }}
         className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200"
       >
         <div className="flex items-center justify-between mb-4">
@@ -525,10 +526,10 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                   soundService.playClick();
                   setSelectedCategory(cat.id);
                 }}
-                className={`p-3 rounded-2xl text-xs font-extrabold transition-all transform flex flex-col items-center justify-center gap-1.5 ${
+                className={`p-3 rounded-2xl text-xs font-extrabold transition-colors border flex flex-col items-center justify-center gap-1.5 ${
                   isSelected
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 scale-105'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-500/25'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <span className="text-2xl">{cat.emoji}</span>
