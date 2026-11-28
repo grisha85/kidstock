@@ -12,13 +12,7 @@
 
 Parents hold real allowance cash and credit virtual funds in the **Parent Broker Portal**. Kids sign in with their own Google account (or try **Demo Mode**), research 60 curated stocks & ETFs, and trade fractional shares with live market prices.
 
-```mermaid
-flowchart LR
-    P["Parent Broker\n(Real Cash & Google Auth)"] -->|"Deposits / Monthly\nAuto-Allowance"| V["Kid Piggy Bank\n(Cash Balance)"]
-    V -->|"Buy Fractional Shares\n(6-decimal precision)"| M["60 Curated Stocks & ETFs\n(8 Categories)"]
-    M -->|"Live Quotes & 1M Charts"| H["FIFO Holdings\n(Per-Lot P&L)"]
-    H -->|"Partial Sale or\nSell All (100%)"| V
-```
+![How KidStock Works: Allowance -> Learn -> Buy](docs/gifs/how-it-works.gif)
 
 ---
 
