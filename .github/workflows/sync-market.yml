@@ -3,6 +3,12 @@ name: Sync Market Data
 on:
   schedule:
     - cron: '0 * * * *'
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/sync-market-to-firestore.mjs'
+      - 'src/data/stockCatalog.ts'
+      - '.github/workflows/sync-market.yml'
   workflow_dispatch:
 
 jobs:
