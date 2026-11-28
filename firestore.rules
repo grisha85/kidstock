@@ -2,69 +2,341 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: is authenticated
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: families
+    // Document ID: familyId (e.g., "fam_parent_example_com")
+    // Fields:
+    //   - familyId: string (optional, <= 128 chars)
+    //   - parentEmail: string (required, lowercased, <= 254 chars, immutable)
+    //   - parentName: string (optional, <= 100 chars)
+    //   - memberEmails: list<string> (required on create, <= 50 items)
+    //   - currencySymbol: string (optional, <= 10 chars)
+    //   - recurringDeposits: map (optional, <= 50 entries)
+    //   - createdAt: string (optional, <= 64 chars, immutable if present)
+    //   - lastSync: string (optional, <= 64 chars)
+    //   - spreadsheetId: string (optional, <= 128 chars)
+    //   - spreadsheetUrl: string (optional, <= 500 chars)
+    //
+    // Subcollection: families/{familyId}/children
+    // Document ID: childId
+    // Fields:
+    //   - id: string (required, <= 128 chars, immutable)
+    //   - name: string (required, 1..100 chars)
+    //   - googleEmail: string (optional, <= 254 chars)
+    //   - avatar: string (required, <= 50 chars)
+    //   - color: string (required, <= 50 chars)
+    //   - cashBalance: number (required, >= 0)
+    //   - totalDeposited: number (required, >= 0)
+    //   - totalWithdrawn: number (required, >= 0)
+    //   - createdAt: string (required, <= 64 chars, immutable)
+    //
+    // Subcollection: families/{familyId}/buyLots
+    // Document ID: lotId
+    // Fields:
+    //   - id: string (required, <= 128 chars, immutable)
+    //   - childId: string (required, <= 128 chars, immutable)
+    //   - ticker: string (required, 1..16 chars)
+    //   - buyDate: string (required, <= 64 chars)
+    //   - originalShares: number (required, > 0)
+    //   - remainingShares: number (required, >= 0; child update <= previous)
+    //   - buyPrice: number (required, > 0)
+    //   - totalCost: number (required, >= 0)
+    //   - note: string (optional, <= 500 chars)
+    //
+    // Subcollection: families/{familyId}/transactions
+    // Document ID: txId
+    // Fields:
+    //   - id: string (required, <= 128 chars, immutable)
+    //   - timestamp: string (required, <= 64 chars, immutable)
+    //   - childId: string (required, <= 128 chars, immutable)
+    //   - type: string (required, 'DEPOSIT_CASH' | 'WITHDRAW_CASH' | 'BUY_STOCK' | 'SELL_STOCK')
+    //   - ticker: string (optional, <= 16 chars)
+    //   - shares: number (optional, >= 0)
+    //   - pricePerShare: number (optional, > 0)
+    //   - totalAmount: number (required)
+    //   - realizedGainLoss: number (optional)
+    //   - postBalance: number (required, >= 0)
+    //   - note: string (optional, <= 500 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated with a verified email
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email != null;
     }
 
-    // Helper: check if caller is the parent of familyId
+    // Check if caller is the parent of familyId
     function isParent(familyId) {
-      let fam = get(/databases/$(database)/documents/families/$(familyId));
+      let famPath = /databases/$(database)/documents/families/$(familyId);
       return isAuthenticated() &&
-        fam != null &&
-        'parentEmail' in fam.data &&
-        request.auth.token.email.lower() == fam.data.parentEmail.lower();
+        exists(famPath) &&
+        'parentEmail' in get(famPath).data &&
+        get(famPath).data.parentEmail is string &&
+        request.auth.token.email.lower() == get(famPath).data.parentEmail.lower();
     }
 
-    // Helper: check if caller is the assigned child (googleEmail is stored lowercased)
+    // Check if caller is the assigned child based on child document data
     function isChild(childData) {
-      return isAuthenticated() && childData.googleEmail == request.auth.token.email;
+      return isAuthenticated() &&
+        'googleEmail' in childData &&
+        childData.googleEmail is string &&
+        childData.googleEmail.lower() == request.auth.token.email.lower();
     }
+
+    // Check if caller is the child identified by childId within familyId
+    function isFamilyChildId(familyId, childId) {
+      let childPath = /databases/$(database)/documents/families/$(familyId)/children/$(childId);
+      return isAuthenticated() &&
+        exists(childPath) &&
+        'googleEmail' in get(childPath).data &&
+        get(childPath).data.googleEmail is string &&
+        get(childPath).data.googleEmail.lower() == request.auth.token.email.lower();
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate required string field length
+    function isValidString(data, field, minLen, maxLen) {
+      return field in data &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    // Validate optional string field length
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidFamily(data) {
+      return hasOnlyAllowedFields([
+          'familyId', 'parentEmail', 'parentName', 'memberEmails',
+          'currencySymbol', 'recurringDeposits', 'createdAt', 'lastSync',
+          'spreadsheetId', 'spreadsheetUrl'
+        ]) &&
+        isValidString(data, 'parentEmail', 3, 254) &&
+        isValidOptionalString(data, 'familyId', 128) &&
+        isValidOptionalString(data, 'parentName', 100) &&
+        (!('memberEmails' in data) || (data.memberEmails is list && data.memberEmails.size() <= 50)) &&
+        isValidOptionalString(data, 'currencySymbol', 10) &&
+        (!('recurringDeposits' in data) || (data.recurringDeposits is map && data.recurringDeposits.size() <= 50)) &&
+        isValidOptionalString(data, 'createdAt', 64) &&
+        isValidOptionalString(data, 'lastSync', 64) &&
+        isValidOptionalString(data, 'spreadsheetId', 128) &&
+        isValidOptionalString(data, 'spreadsheetUrl', 500);
+    }
+
+    function isValidChildProfile(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'googleEmail', 'avatar', 'color',
+          'cashBalance', 'totalDeposited', 'totalWithdrawn', 'createdAt'
+        ]) &&
+        isValidString(data, 'id', 1, 128) &&
+        isValidString(data, 'name', 1, 100) &&
+        isValidOptionalString(data, 'googleEmail', 254) &&
+        isValidString(data, 'avatar', 1, 50) &&
+        isValidString(data, 'color', 1, 50) &&
+        data.cashBalance is number && data.cashBalance >= 0 &&
+        data.totalDeposited is number && data.totalDeposited >= 0 &&
+        data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
+        isValidString(data, 'createdAt', 1, 64);
+    }
+
+    function isValidBuyLot(data) {
+      return hasOnlyAllowedFields([
+          'id', 'childId', 'ticker', 'buyDate',
+          'originalShares', 'remainingShares', 'buyPrice', 'totalCost', 'note'
+        ]) &&
+        isValidString(data, 'id', 1, 128) &&
+        isValidString(data, 'childId', 1, 128) &&
+        isValidString(data, 'ticker', 1, 16) &&
+        isValidString(data, 'buyDate', 1, 64) &&
+        data.originalShares is number && data.originalShares > 0 &&
+        data.remainingShares is number && data.remainingShares >= 0 &&
+        data.buyPrice is number && data.buyPrice > 0 &&
+        data.totalCost is number && data.totalCost >= 0 &&
+        isValidOptionalString(data, 'note', 500);
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields([
+          'id', 'timestamp', 'childId', 'type', 'ticker',
+          'shares', 'pricePerShare', 'totalAmount',
+          'realizedGainLoss', 'postBalance', 'note'
+        ]) &&
+        isValidString(data, 'id', 1, 128) &&
+        isValidString(data, 'timestamp', 1, 64) &&
+        isValidString(data, 'childId', 1, 128) &&
+        data.type in ['DEPOSIT_CASH', 'WITHDRAW_CASH', 'BUY_STOCK', 'SELL_STOCK'] &&
+        isValidOptionalString(data, 'ticker', 16) &&
+        (!('shares' in data) || (data.shares is number && data.shares >= 0)) &&
+        (!('pricePerShare' in data) || (data.pricePerShare is number && data.pricePerShare > 0)) &&
+        data.totalAmount is number &&
+        (!('realizedGainLoss' in data) || data.realizedGainLoss is number) &&
+        data.postBalance is number && data.postBalance >= 0 &&
+        isValidOptionalString(data, 'note', 500);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
 
     match /families/{familyId} {
-      // Allow authenticated users to read family doc (needed for login lookup & currencySymbol sync)
-      allow read: if isAuthenticated();
+      // Only family members (parent or registered children in memberEmails) can read
+      allow get: if isAuthenticated() && (
+        ('memberEmails' in resource.data &&
+          resource.data.memberEmails is list &&
+          request.auth.token.email.lower() in resource.data.memberEmails) ||
+        ('parentEmail' in resource.data &&
+          resource.data.parentEmail is string &&
+          request.auth.token.email.lower() == resource.data.parentEmail.lower())
+      );
+
+      // Statically provable for where('memberEmails', 'array-contains', cleanEmail)
+      allow list: if isAuthenticated() && (
+        request.auth.token.email.lower() in resource.data.memberEmails ||
+        resource.data.parentEmail == request.auth.token.email.lower()
+      );
+
+      // Only the authenticated parent matching parentEmail can create a family with memberEmails
       allow create: if isAuthenticated() &&
         'parentEmail' in request.resource.data &&
-        request.auth.token.email.lower() == request.resource.data.parentEmail.lower();
-      allow update, delete: if isAuthenticated() &&
-        'parentEmail' in resource.data &&
-        request.auth.token.email.lower() == resource.data.parentEmail.lower();
+        request.resource.data.parentEmail is string &&
+        request.auth.token.email.lower() == request.resource.data.parentEmail.lower() &&
+        'memberEmails' in request.resource.data &&
+        request.resource.data.memberEmails is list &&
+        isValidFamily(request.resource.data);
+
+      // Only the parent can update, and parentEmail / createdAt cannot be hijacked
+      allow update: if isParent(familyId) &&
+        request.resource.data.parentEmail == resource.data.parentEmail &&
+        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+        isValidFamily(request.resource.data);
+
+      allow delete: if isParent(familyId);
 
       // Child Profiles:
       match /children/{childId} {
-        // Child reads own profile (short-circuits on where('googleEmail', '==', email)); Parent reads all
-        allow read: if isChild(resource.data) || isParent(familyId);
+        allow get: if isParent(familyId) || isChild(resource.data);
 
-        // Only Parent can create or delete children
-        allow create, delete: if isParent(familyId);
-
-        // Parent can update anything; Child can ONLY update cashBalance during trades
-        allow update: if isParent(familyId) || (
-          isChild(resource.data) &&
-          request.resource.data.googleEmail == resource.data.googleEmail &&
-          request.resource.data.totalDeposited == resource.data.totalDeposited &&
-          request.resource.data.totalWithdrawn == resource.data.totalWithdrawn
+        // Statically provable for parent unfiltered list and child where('googleEmail', '==', cleanEmail)
+        allow list: if isParent(familyId) || (
+          isAuthenticated() &&
+          resource.data.googleEmail == request.auth.token.email.lower()
         );
+
+        allow create: if isParent(familyId) &&
+          isValidChildProfile(request.resource.data);
+
+        allow update: if (
+          isParent(familyId) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          isValidChildProfile(request.resource.data)
+        ) || (
+          isChild(resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance']) &&
+          request.resource.data.cashBalance is number &&
+          request.resource.data.cashBalance >= 0 &&
+          isValidChildProfile(request.resource.data)
+        );
+
+        allow delete: if isParent(familyId);
       }
 
       // Buy Lots:
       match /buyLots/{lotId} {
-        allow read: if isParent(familyId) || isAuthenticated();
-        allow create, update: if isParent(familyId) || isAuthenticated();
+        allow get: if isParent(familyId) || (
+          'childId' in resource.data &&
+          resource.data.childId is string &&
+          isFamilyChildId(familyId, resource.data.childId)
+        );
+
+        // Statically provable for parent unfiltered list and child where('childId', '==', childId)
+        allow list: if isParent(familyId) ||
+          isFamilyChildId(familyId, resource.data.childId);
+
+        allow create: if (
+          isParent(familyId) || (
+            'childId' in request.resource.data &&
+            request.resource.data.childId is string &&
+            isFamilyChildId(familyId, request.resource.data.childId)
+          )
+        ) && isValidBuyLot(request.resource.data);
+
+        allow update: if (
+          isParent(familyId) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.childId == resource.data.childId &&
+          isValidBuyLot(request.resource.data)
+        ) || (
+          'childId' in resource.data &&
+          resource.data.childId is string &&
+          request.resource.data.childId == resource.data.childId &&
+          isFamilyChildId(familyId, resource.data.childId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['remainingShares', 'totalCost']) &&
+          request.resource.data.remainingShares is number &&
+          request.resource.data.remainingShares >= 0 &&
+          request.resource.data.remainingShares <= resource.data.remainingShares &&
+          request.resource.data.totalCost is number &&
+          request.resource.data.totalCost >= 0 &&
+          isValidBuyLot(request.resource.data)
+        );
+
         allow delete: if isParent(familyId);
       }
 
       // Transactions (Append-Only Audit Log for Kids):
       match /transactions/{txId} {
-        allow read: if isParent(familyId) || isAuthenticated();
-        // Kids can only create BUY_STOCK or SELL_STOCK; only Parent can create DEPOSIT_CASH / WITHDRAW_CASH
-        allow create: if isParent(familyId) || (
-          isAuthenticated() &&
-          (request.resource.data.type == 'BUY_STOCK' || request.resource.data.type == 'SELL_STOCK')
+        allow get: if isParent(familyId) || (
+          'childId' in resource.data &&
+          resource.data.childId is string &&
+          isFamilyChildId(familyId, resource.data.childId)
         );
-        allow update, delete: if isParent(familyId);
+
+        // Statically provable for parent unfiltered list and child where('childId', '==', childId)
+        allow list: if isParent(familyId) ||
+          isFamilyChildId(familyId, resource.data.childId);
+
+        allow create: if (
+          isParent(familyId) || (
+            'childId' in request.resource.data &&
+            request.resource.data.childId is string &&
+            isFamilyChildId(familyId, request.resource.data.childId) &&
+            (request.resource.data.type == 'BUY_STOCK' || request.resource.data.type == 'SELL_STOCK')
+          )
+        ) && isValidTransaction(request.resource.data);
+
+        allow update: if isParent(familyId) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.childId == resource.data.childId &&
+          request.resource.data.timestamp == resource.data.timestamp &&
+          isValidTransaction(request.resource.data);
+
+        allow delete: if isParent(familyId);
       }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

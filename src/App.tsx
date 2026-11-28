@@ -24,6 +24,7 @@ export const App: React.FC = () => {
     return u?.isDemo ? Boolean(u.isParent) : false;
   });
   const [isSignInModalOpen, setIsSignInModalOpen] = useState<boolean>(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Core Family Data State (Auto-persists in LocalStorage and syncs with Google Sheet)
   const [familyData, setFamilyData] = useState<FamilyData>(portfolioEngine.getFamilyData());
@@ -93,9 +94,11 @@ export const App: React.FC = () => {
           });
         }
       } else if (user?.email) {
+        setSyncError(null);
         void firestoreSyncService.initForUser(user.email).then((res) => {
           setIsParentUser(res.isParent);
           portfolioEngine.setParentAuthorized(res.isParent);
+          setSyncError(res.error || null);
           if (res.childProfile) {
             setCurrentChildId(res.childProfile.id);
             setIsParentPortalOpen(false);
@@ -182,9 +185,12 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onOpenSignIn={() => setIsSignInModalOpen(true)}
         onSignOut={() => {
+          firestoreSyncService.stopListening();
+          portfolioEngine.reset();
           firebaseAuthService.signOut();
           setIsSignInModalOpen(false);
           setIsParentPortalOpen(false);
+          setCurrentChildId('');
         }}
         onOpenHowItWorks={handleOpenTutorial}
       />
@@ -205,14 +211,38 @@ export const App: React.FC = () => {
         ) : (
           <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 text-center max-w-lg mx-auto mt-10 shadow-xs space-y-4">
             <h2 className="text-xl font-black text-slate-900">
-              {isParentUser ? 'No Child Profiles Yet' : 'Loading Portfolio...'}
+              {syncError
+                ? 'Could Not Load Portfolio'
+                : isParentUser
+                  ? 'No Child Profiles Yet'
+                  : 'Loading Portfolio...'}
             </h2>
             <p className="text-sm text-slate-500">
-              {isParentUser
-                ? 'Open the Parent Portal to add your first child and link their Gmail account.'
-                : 'Connecting to your family portfolio in Firebase...'}
+              {syncError
+                ? syncError
+                : isParentUser
+                  ? 'Open the Parent Portal to add your first child and link their Gmail account.'
+                  : 'Connecting to your family portfolio in Firebase...'}
             </p>
-            {isParentUser && (
+            {syncError && currentUser?.email && (
+              <button
+                onClick={() => {
+                  setSyncError(null);
+                  void firestoreSyncService.initForUser(currentUser.email!).then((res) => {
+                    setIsParentUser(res.isParent);
+                    portfolioEngine.setParentAuthorized(res.isParent);
+                    setSyncError(res.error || null);
+                    if (res.childProfile) {
+                      setCurrentChildId(res.childProfile.id);
+                    }
+                  });
+                }}
+                className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition-colors"
+              >
+                Retry Connection
+              </button>
+            )}
+            {isParentUser && !syncError && (
               <button
                 onClick={() => setIsParentPortalOpen(true)}
                 className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition-colors"

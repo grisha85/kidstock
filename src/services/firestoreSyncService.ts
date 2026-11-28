@@ -39,8 +39,9 @@ class FirestoreSyncService {
   private isCurrentUserParent = false;
   private currentChildId: string | null = null;
   private knownTxIds: Set<string> = new Set();
+  private lastKnownMemberEmailsKey: string | null = null;
   private activeUserEmail: string | null = null;
-  private initPromise: Promise<{ isParent: boolean; childProfile?: ChildProfile }> | null = null;
+  private initPromise: Promise<{ isParent: boolean; childProfile?: ChildProfile; error?: string }> | null = null;
   private syncQueue: Promise<void> = Promise.resolve();
 
   public isConnected(): boolean {
@@ -50,7 +51,7 @@ class FirestoreSyncService {
   /**
    * Initializes real-time listener for the user's family (single-flight per email)
    */
-  public initForUser(userEmail: string): Promise<{ isParent: boolean; childProfile?: ChildProfile }> {
+  public initForUser(userEmail: string): Promise<{ isParent: boolean; childProfile?: ChildProfile; error?: string }> {
     const cleanEmail = userEmail.toLowerCase().trim();
     if (this.initPromise && this.activeUserEmail === cleanEmail) {
       return this.initPromise;
@@ -68,7 +69,7 @@ class FirestoreSyncService {
 
   private async performInitForUser(
     cleanEmail: string
-  ): Promise<{ isParent: boolean; childProfile?: ChildProfile }> {
+  ): Promise<{ isParent: boolean; childProfile?: ChildProfile; error?: string }> {
     if (!this.isConnected() || !db) {
       const localData = portfolioEngine.getFamilyData();
       const matchedChild = localData.profiles.find(
@@ -84,10 +85,17 @@ class FirestoreSyncService {
 
     try {
       const familiesRef = collection(db, 'families');
-      const memberQuery = query(familiesRef, where('memberEmails', 'array-contains', cleanEmail));
-      const matchedSnap = await getDocs(memberQuery);
+      const candidateDocs: any[] = [];
+      let memberQueryError: unknown = null;
 
-      const candidateDocs = [...matchedSnap.docs];
+      try {
+        const memberQuery = query(familiesRef, where('memberEmails', 'array-contains', cleanEmail));
+        const matchedSnap = await getDocs(memberQuery);
+        candidateDocs.push(...matchedSnap.docs);
+      } catch (qErr) {
+        memberQueryError = qErr;
+        console.warn('memberEmails query failed, trying legacy family lookup:', qErr);
+      }
 
       // O(1) fallback for legacy parent family docs that don't yet have memberEmails
       if (candidateDocs.length === 0) {
@@ -95,11 +103,16 @@ class FirestoreSyncService {
         try {
           const legacySnap = await getDoc(doc(db, 'families', legacyFamilyId));
           if (legacySnap.exists()) {
-            candidateDocs.push(legacySnap as any);
+            candidateDocs.push(legacySnap);
           }
         } catch {
           // Ignore if legacy doc does not exist or permission denied
         }
+      }
+
+      // If memberQuery failed with a permission error and no legacy parent doc matched, surface the error
+      if (candidateDocs.length === 0 && memberQueryError) {
+        throw memberQueryError;
       }
 
       // 1. FIRST check if user is a registered Child in another parent's family
@@ -128,7 +141,7 @@ class FirestoreSyncService {
               profiles: [childData],
             });
 
-            this.startListening(this.currentFamilyId, cleanEmail, childData.id);
+            this.startListening(famDoc.id, cleanEmail, childData.id);
             return { isParent: false, childProfile: childData };
           }
         } catch (innerErr) {
@@ -143,10 +156,13 @@ class FirestoreSyncService {
       });
 
       if (matchedParentDoc) {
-        const famData = matchedParentDoc.data() as Partial<FamilyData>;
+        const famData = matchedParentDoc.data() as Partial<FamilyData> & { memberEmails?: string[] };
         this.currentFamilyId = matchedParentDoc.id;
         this.isCurrentUserParent = true;
         this.currentChildId = null;
+        this.lastKnownMemberEmailsKey = Array.isArray(famData.memberEmails)
+          ? [...famData.memberEmails].sort().join(',')
+          : '';
 
         const famCurrency = famData.currencySymbol || '$';
         localStorage.setItem('kidstock_currency_symbol', famCurrency);
@@ -157,7 +173,7 @@ class FirestoreSyncService {
           ...(famData.recurringDeposits ? { recurringDeposits: famData.recurringDeposits } : {}),
         });
 
-        this.startListening(this.currentFamilyId);
+        this.startListening(matchedParentDoc.id);
         return { isParent: true };
       }
 
@@ -169,9 +185,9 @@ class FirestoreSyncService {
       await this.createInitialFamily(newFamilyId, cleanEmail);
       this.startListening(newFamilyId);
       return { isParent: true };
-    } catch (err) {
+    } catch (err: any) {
       console.error('Firestore initForUser error:', err);
-      return { isParent: false };
+      return { isParent: false, error: err?.message || 'Failed to connect to Firebase.' };
     }
   }
 
@@ -247,6 +263,20 @@ class FirestoreSyncService {
         if (profiles.length > 0 || !snapshot.metadata.fromCache) {
           const current = portfolioEngine.getFamilyData();
           portfolioEngine.loadFamilyData({ ...current, profiles });
+
+          // Auto-backfill memberEmails on legacy family docs once parent loads children
+          if (this.isCurrentUserParent && !snapshot.metadata.fromCache && db) {
+            const expectedMembers = buildMemberEmails(current.parentEmail || this.activeUserEmail || undefined, profiles);
+            const expectedKey = [...expectedMembers].sort().join(',');
+            if (expectedMembers.length > 0 && expectedKey !== this.lastKnownMemberEmailsKey) {
+              this.lastKnownMemberEmailsKey = expectedKey;
+              void setDoc(
+                doc(db, 'families', familyId),
+                { memberEmails: expectedMembers, lastSync: new Date().toISOString() },
+                { merge: true }
+              ).catch((e) => console.warn('Failed to backfill memberEmails:', e));
+            }
+          }
         }
       },
       (err) => console.error('Children listener error:', err)
@@ -296,6 +326,7 @@ class FirestoreSyncService {
     this.currentFamilyId = null;
     this.isCurrentUserParent = false;
     this.currentChildId = null;
+    this.lastKnownMemberEmailsKey = null;
     this.activeUserEmail = null;
     this.initPromise = null;
   }
@@ -388,9 +419,12 @@ class FirestoreSyncService {
           );
 
           for (const p of family.profiles) {
+            const normalizedProfile = p.googleEmail
+              ? { ...p, googleEmail: p.googleEmail.toLowerCase().trim() }
+              : p;
             batch.set(
               doc(firestoreDb, 'families', famId, 'children', p.id),
-              stripUndefined(p),
+              stripUndefined(normalizedProfile),
               { merge: true }
             );
           }

@@ -58,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2.5 shrink-0 group cursor-pointer" dir="ltr">
           <div className="w-10 h-10 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-center p-1 shadow-2xs group-hover:scale-105 transition-transform overflow-hidden">
             <img
-              src="/favicon.png"
+              src={`${import.meta.env.BASE_URL}favicon.png`}
               alt="KidStock"
               className="w-full h-full object-contain"
             />
@@ -152,7 +152,6 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full flex items-center justify-between px-3 py-2 text-sm hover:bg-amber-50 text-amber-900 font-bold transition-colors"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">👨‍💼</span>
                     <span>{t.nav.parentPortal}</span>
                   </div>
                   <span className="text-xs bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md font-semibold">
@@ -176,7 +175,6 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-all shadow-2xs hover:scale-105"
               title={t.howItWorks.buttonLabel}
             >
-              <span className="text-xs">🎓</span>
               <span>{t.howItWorks.buttonLabel}</span>
             </button>
           )}
