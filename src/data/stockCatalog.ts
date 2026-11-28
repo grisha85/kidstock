@@ -8,7 +8,6 @@ export interface StockCatalogEntry {
   domain: string;
   color: string;
   volatility: VolatilityRating;
-  fallbackPrice: number;
   kidDescription: LocalizedText;
   howTheyMakeMoney: LocalizedText;
 }
@@ -23,7 +22,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'roblox.com',
     color: '#E02424',
     volatility: 'cheetah',
-    fallbackPrice: 45,
     kidDescription: {
       en: 'Play 3D games with friends, build worlds, and customize your avatar with Robux.',
       he: 'משחקים בתלת-ממד עם חברים, בונים עולמות ומקשטים אווטאר עם מטבעות Robux.',
@@ -41,7 +39,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'microsoft.com',
     color: '#00A4EF',
     volatility: 'turtle',
-    fallbackPrice: 420,
     kidDescription: {
       en: 'Makers of Xbox, Minecraft, Windows, and leading cloud & AI software.',
       he: 'היוצרת של Xbox, Minecraft, Windows ושירותי ענן ובינה מלאכותית.',
@@ -52,21 +49,20 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     },
   },
   {
-    ticker: 'EA',
-    name: 'Electronic Arts',
+    ticker: 'TTWO',
+    name: 'Take-Two Interactive',
     category: 'gaming',
-    emoji: '⚽',
-    domain: 'ea.com',
+    emoji: '🎮',
+    domain: 'take2games.com',
     color: '#FF4747',
     volatility: 'dolphin',
-    fallbackPrice: 145,
     kidDescription: {
-      en: 'Creators of EA Sports FC, Madden NFL, The Sims, and Apex Legends.',
-      he: 'היוצרת של משחקי EA Sports FC, הסימס ו-Apex Legends.',
+      en: 'Creators of Grand Theft Auto, NBA 2K, and Red Dead Redemption.',
+      he: 'היוצרת של משחקי NBA 2K, Grand Theft Auto ו-Red Dead Redemption.',
     },
     howTheyMakeMoney: {
-      en: 'Selling sports and action video games plus in-game digital packs and expansions.',
-      he: 'מכירת משחקי ספורט ואקשן וחבילות תוכן דיגיטליות בתוך המשחקים.',
+      en: 'Selling blockbuster video games plus in-game digital items and subscriptions.',
+      he: 'מכירת משחקי וידאו מובילים ופריטים דיגיטליים בתוך המשחקים.',
     },
   },
 
@@ -79,7 +75,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'apple.com',
     color: '#111827',
     volatility: 'turtle',
-    fallbackPrice: 230,
     kidDescription: {
       en: 'Creators of iPhone, iPad, Mac, Apple Watch, AirPods, and the App Store.',
       he: 'היוצרת של אייפון, אייפד, מק, Apple Watch, איירפודס וחנות האפליקציות.',
@@ -97,7 +92,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'google.com',
     color: '#4285F4',
     volatility: 'dolphin',
-    fallbackPrice: 175,
     kidDescription: {
       en: 'Runs Google Search, YouTube, Android, Chrome, Google Maps, and Gemini AI.',
       he: 'מפעילה את חיפוש גוגל, יוטיוב, אנדרואיד, כרום, מפות גוגל ו-Gemini AI.',
@@ -115,7 +109,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'nvidia.com',
     color: '#76B900',
     volatility: 'cheetah',
-    fallbackPrice: 140,
     kidDescription: {
       en: 'Designs the ultra-fast GPU chips powering AI data centers and gaming PCs.',
       he: 'מפתחת את שבבי ה-GPU המהירים שמפעילים מרכזי בינה מלאכותית ומחשבי גיימינג.',
@@ -135,7 +128,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'mcdonalds.com',
     color: '#FFC72C',
     volatility: 'turtle',
-    fallbackPrice: 295,
     kidDescription: {
       en: 'The world-famous burger, fries, and Happy Meal restaurant chain.',
       he: 'רשת המסעדות המפורסמת בעולם של המבורגרים, צ׳יפס וארוחות Happy Meal.',
@@ -153,7 +145,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'coca-cola.com',
     color: '#F40009',
     volatility: 'turtle',
-    fallbackPrice: 65,
     kidDescription: {
       en: 'Produces Coca-Cola, Sprite, Fanta, and bottled beverages in 200+ countries.',
       he: 'מייצרת קוקה-קולה, ספרייט, פאנטה ומשקאות נוספים ביותר מ-200 מדינות.',
@@ -171,7 +162,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'starbucks.com',
     color: '#00704A',
     volatility: 'dolphin',
-    fallbackPrice: 98,
     kidDescription: {
       en: 'Global coffeehouse chain known for Frappuccinos, hot chocolate, and pastries.',
       he: 'רשת בתי הקפה העולמית המוכרת בזכות משקאות פרפוצ׳ינו, שוקו חם ומאפים.',
@@ -191,7 +181,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'nike.com',
     color: '#111111',
     volatility: 'dolphin',
-    fallbackPrice: 78,
     kidDescription: {
       en: 'Global sportswear giant behind Air Jordan, Nike Air, and pro team jerseys.',
       he: 'ענקית הספורט שמייצרת נעלי Air Jordan, נייק אייר ומדי קבוצות מקצועיות.',
@@ -209,7 +198,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'crocs.com',
     color: '#10B981',
     volatility: 'cheetah',
-    fallbackPrice: 110,
     kidDescription: {
       en: 'Makes iconic lightweight foam clogs and customizable Jibbitz shoe charms.',
       he: 'מייצרת את כפכפי הקרוקס הקלים ואת קישוטי ה-Jibbitz הניתנים להחלפה.',
@@ -227,7 +215,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'lululemon.com',
     color: '#D31334',
     volatility: 'dolphin',
-    fallbackPrice: 320,
     kidDescription: {
       en: 'Athletic apparel brand famous for comfortable hoodies, leggings, and belt bags.',
       he: 'מותג אופנת ספורט המפורסם בקפוצ׳ונים, טייצים ותיקי צד נוחים במיוחד.',
@@ -247,7 +234,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'disney.com',
     color: '#113CCF',
     volatility: 'dolphin',
-    fallbackPrice: 112,
     kidDescription: {
       en: 'Creates Pixar, Marvel, and Star Wars movies, Disney+ streaming, and theme parks.',
       he: 'יוצרת סרטי פיקסאר, מארוול ומלחמת הכוכבים, דיסני+ ופארקי שעשועים.',
@@ -265,7 +251,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'netflix.com',
     color: '#E50914',
     volatility: 'cheetah',
-    fallbackPrice: 880,
     kidDescription: {
       en: 'The global streaming service for series, animated films, and original movies.',
       he: 'שירות הסטרימינג העולמי לסדרות, סרטי אנימציה והפקות מקור.',
@@ -283,7 +268,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'spotify.com',
     color: '#1DB954',
     volatility: 'cheetah',
-    fallbackPrice: 460,
     kidDescription: {
       en: 'The world’s largest music, playlist, and podcast streaming platform.',
       he: 'פלטפורמת המוזיקה, הפלייליסטים והפודקאסטים הגדולה בעולם.',
@@ -303,7 +287,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'tesla.com',
     color: '#CC0000',
     volatility: 'cheetah',
-    fallbackPrice: 340,
     kidDescription: {
       en: 'Builds electric cars, Supercharger networks, home batteries, and self-driving tech.',
       he: 'בונה מכוניות חשמליות, רשתות טעינה מהירות, סוללות ביתיות וטכנולוגיית נהיגה אוטונומית.',
@@ -321,7 +304,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'ford.com',
     color: '#003478',
     volatility: 'dolphin',
-    fallbackPrice: 11,
     kidDescription: {
       en: 'Historic automaker behind the Mustang, F-150 trucks, and electric SUVs.',
       he: 'יצרנית הרכב הוותיקה מאחורי המוסטנג, טנדרי F-150 ורכבי פנאי חשמליים.',
@@ -339,7 +321,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'uber.com',
     color: '#000000',
     volatility: 'cheetah',
-    fallbackPrice: 72,
     kidDescription: {
       en: 'Global app connecting riders with drivers and delivering food via Uber Eats.',
       he: 'אפליקציה עולמית להזמנת נסיעות ומשלוחי אוכל דרך Uber Eats.',
@@ -359,7 +340,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'amazon.com',
     color: '#FF9900',
     volatility: 'dolphin',
-    fallbackPrice: 210,
     kidDescription: {
       en: 'Online superstore delivering packages worldwide plus AWS cloud computing.',
       he: 'חנות הענק המקוונת למשלוחים לכל העולם יחד עם שירותי הענן AWS.',
@@ -377,7 +357,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'walmart.com',
     color: '#0071CE',
     volatility: 'turtle',
-    fallbackPrice: 90,
     kidDescription: {
       en: 'The world’s largest retail store chain for groceries, toys, and electronics.',
       he: 'רשת החנויות הקמעונאית הגדולה בעולם למזון, צעצועים ואלקטרוניקה.',
@@ -395,7 +374,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'airbnb.com',
     color: '#FF5A5F',
     volatility: 'cheetah',
-    fallbackPrice: 135,
     kidDescription: {
       en: 'Travel platform where families rent unique homes, cabins, and apartments worldwide.',
       he: 'פלטפורמת תיירות להשכרת בתים מיוחדים, בקתות ודירות נופש ברחבי העולם.',
@@ -415,7 +393,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'ssga.com',
     color: '#2563EB',
     volatility: 'turtle',
-    fallbackPrice: 595,
     kidDescription: {
       en: 'Tracks the 500 largest U.S. companies in one single diversified share.',
       he: 'עוקבת אחרי 500 החברות הגדולות בארה״ב במניה אחת מפוזרת.',
@@ -433,7 +410,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'invesco.com',
     color: '#7C3AED',
     volatility: 'dolphin',
-    fallbackPrice: 505,
     kidDescription: {
       en: 'Owns the top 100 tech and innovation giants on Nasdaq like Apple, Nvidia, and Google.',
       he: 'מחזיקה את 100 חברות הטכנולוגיה והחדשנות המובילות בנאסד״ק.',
@@ -451,7 +427,6 @@ export const STOCK_CATALOG: StockCatalogEntry[] = [
     domain: 'vanguard.com',
     color: '#991B1B',
     volatility: 'turtle',
-    fallbackPrice: 545,
     kidDescription: {
       en: 'Ultra-low-cost index fund tracking America’s 500 largest companies.',
       he: 'קרן סל בעלות נמוכה במיוחד העוקבת אחר 500 החברות הגדולות בארה״ב.',

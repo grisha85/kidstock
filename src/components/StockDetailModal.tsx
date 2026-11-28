@@ -83,22 +83,23 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   const extendedDetails = getExtendedStockDetails(stock.ticker, stock.name, stock.category);
 
   // Buy calculations
+  const hasLivePrice = stock.currentPrice > 0;
   const buyAmount = parseFloat(dollarsInput) || 0;
-  const hasEnoughCash = child.cashBalance >= buyAmount && buyAmount > 0;
+  const hasEnoughCash = hasLivePrice && child.cashBalance >= buyAmount && buyAmount > 0;
   const remainingCash = Number((child.cashBalance - buyAmount).toFixed(2));
 
   // Sell calculations
   const sellAmount = parseFloat(sellDollarsInput) || 0;
   const maxSellAmount = ownedValue;
-  const canSell = sellAmount > 0 && sellAmount <= maxSellAmount + 0.01;
+  const canSell = hasLivePrice && sellAmount > 0 && sellAmount <= maxSellAmount + 0.01;
 
-  // 52-Week Range indicator calculation
-  const low52 = stock.fiftyTwoWeekLow || stock.currentPrice * 0.8;
-  const high52 = stock.fiftyTwoWeekHigh || stock.currentPrice * 1.2;
-  const rangeProgress = Math.max(
-    5,
-    Math.min(95, ((stock.currentPrice - low52) / (high52 - low52 || 1)) * 100)
-  );
+  // 52-Week Range indicator calculation (strictly from Finnhub 52W High/Low)
+  const low52 = stock.fiftyTwoWeekLow;
+  const high52 = stock.fiftyTwoWeekHigh;
+  const has52WRange = low52 > 0 && high52 > low52 && hasLivePrice;
+  const rangeProgress = has52WRange
+    ? Math.max(5, Math.min(95, ((stock.currentPrice - low52) / (high52 - low52)) * 100))
+    : 50;
 
   const handleExecuteBuy = () => {
     if (isSubmitting) return;
@@ -198,15 +199,17 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
               </div>
               <div className="flex items-center gap-2.5 mt-1" dir="ltr">
                 <span className="text-sm sm:text-base font-black text-slate-900">
-                  {formatCurrency(stock.currentPrice)}
+                  {hasLivePrice ? formatCurrency(stock.currentPrice) : 'Loading...'}
                 </span>
-                <span
-                  className={`text-xs font-black px-2.5 py-0.5 rounded-full ${
-                    formatGainLoss(stock.dailyChange, stock.dailyChangePercent).badgeClasses
-                  }`}
-                >
-                  {formatGainLoss(stock.dailyChange, stock.dailyChangePercent).combined}
-                </span>
+                {hasLivePrice && (
+                  <span
+                    className={`text-xs font-black px-2.5 py-0.5 rounded-full ${
+                      formatGainLoss(stock.dailyChange, stock.dailyChangePercent).badgeClasses
+                    }`}
+                  >
+                    {formatGainLoss(stock.dailyChange, stock.dailyChangePercent).combined}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -227,20 +230,22 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
         {/* Scrollable Body Content with Sleek Custom Scrollbar */}
         <div className="flex-1 overflow-y-auto px-6 py-5 sm:px-8 sm:py-6 space-y-6 custom-scrollbar">
           {/* 52-Week High/Low Bar */}
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center justify-between gap-3">
-            <span className="shrink-0 font-bold text-slate-500">
-              {isHe ? 'שפל שנתי:' : '52W Low:'} ${low52.toFixed(1)}
-            </span>
-            <div className="flex-1 relative h-2 bg-slate-200 rounded-full overflow-hidden">
-              <div
-                style={{ width: `${rangeProgress}%` }}
-                className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full"
-              />
+          {has52WRange && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center justify-between gap-3">
+              <span className="shrink-0 font-bold text-slate-500">
+                {isHe ? 'שפל שנתי:' : '52W Low:'} {formatCurrency(low52)}
+              </span>
+              <div className="flex-1 relative h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  style={{ width: `${rangeProgress}%` }}
+                  className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full"
+                />
+              </div>
+              <span className="shrink-0 font-bold text-slate-500">
+                {isHe ? 'שיא שנתי:' : '52W High:'} {formatCurrency(high52)}
+              </span>
             </div>
-            <span className="shrink-0 font-bold text-slate-500">
-              {isHe ? 'שיא שנתי:' : '52W High:'} ${high52.toFixed(1)}
-            </span>
-          </div>
+          )}
 
           {/* Feedback & Market Learning Message */}
           {feedbackMsg && (

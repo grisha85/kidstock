@@ -92,11 +92,9 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
     peBadge = { text: isHe ? 'ציפיות צמיחה גבוהות' : 'High Growth Expectations', color: 'bg-purple-50 text-purple-800 border-purple-200' };
   }
 
-  // 2. Calculate 1-Year Growth
-  const yearlyGrowth = stock.yearlyGrowthPercent !== undefined
-    ? stock.yearlyGrowthPercent
-    : Number((((stock.currentPrice - stock.fiftyTwoWeekLow) / (stock.fiftyTwoWeekLow || 1)) * 100 * 0.75 - 4).toFixed(1));
-  const isYearlyPositive = yearlyGrowth >= 0;
+  // 2. 1-Year Growth (strictly from Finnhub 52WeekPriceReturnDaily)
+  const yearlyGrowth = stock.yearlyGrowthPercent;
+  const isYearlyPositive = (yearlyGrowth ?? 0) >= 0;
 
   // 3. Volatility / Danger
   let volBadge = { text: isHe ? 'סיכון נמוך (יציב)' : 'Low Volatility (Stable)', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
@@ -106,25 +104,12 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
     volBadge = { text: isHe ? 'סיכון גבוה (תנודתי)' : 'High Volatility', color: 'bg-rose-50 text-rose-800 border-rose-200' };
   }
 
-  // 4. Growth across Week / Month / Year / 5Y (uses live Finnhub metrics when available)
-  const tickerSeed = stock.ticker
-    .split('')
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const weekGrowth =
-    stock.weeklyGrowthPercent ??
-    Number((stock.dailyChangePercent * 1.8 + ((tickerSeed % 5) - 2) * 0.4).toFixed(1));
-  const monthGrowth =
-    stock.monthlyGrowthPercent ??
-    Number(((stock.peRatio > 25 ? 4.2 : 2.1) + ((tickerSeed % 7) - 3) * 0.8).toFixed(1));
-  const fiveYearGrowth =
-    stock.fiveYearGrowthPercent ??
-    Number((yearlyGrowth * 3.2 + 32 + (tickerSeed % 18)).toFixed(1));
-
-  const growthItems = [
-    { label: isHe ? 'שבוע' : '1W', value: weekGrowth },
-    { label: isHe ? 'חודש' : '1M', value: monthGrowth },
-    { label: isHe ? 'שנה' : '1Y', value: yearlyGrowth },
-    { label: isHe ? '5 שנים' : '5Y', value: fiveYearGrowth },
+  // 4. Growth across real Finnhub return periods (1W, 1M, 3M, 1Y)
+  const growthItems: Array<{ label: string; value?: number }> = [
+    { label: isHe ? 'שבוע' : '1W', value: stock.weeklyGrowthPercent },
+    { label: isHe ? 'חודש' : '1M', value: stock.monthlyGrowthPercent },
+    { label: isHe ? '3 ח׳' : '3M', value: stock.threeMonthGrowthPercent },
+    { label: isHe ? 'שנה' : '1Y', value: stock.yearlyGrowthPercent },
   ];
 
   const openInfo = (type: IndicatorType) => {
@@ -182,20 +167,26 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
             </button>
           </div>
           <div className="flex items-center justify-between gap-1 mt-1">
-            <span className={`text-sm font-black ${isYearlyPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
-              {isYearlyPositive ? '+' : ''}{yearlyGrowth}%
-            </span>
-            <span
-              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                isYearlyPositive
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
-            >
-              {isYearlyPositive
-                ? (isHe ? 'מגמת עלייה' : 'Climbing Up')
-                : (isHe ? 'בהנחה זמנית' : 'On Discount')}
-            </span>
+            {yearlyGrowth !== undefined ? (
+              <>
+                <span className={`text-sm font-black ${isYearlyPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  {isYearlyPositive ? '+' : ''}{yearlyGrowth}%
+                </span>
+                <span
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                    isYearlyPositive
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200'
+                  }`}
+                >
+                  {isYearlyPositive
+                    ? (isHe ? 'מגמת עלייה' : 'Climbing Up')
+                    : (isHe ? 'בהנחה זמנית' : 'On Discount')}
+                </span>
+              </>
+            ) : (
+              <span className="text-sm font-black text-slate-400">—</span>
+            )}
           </div>
         </div>
 
@@ -238,6 +229,19 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
           </div>
           <div className="grid grid-cols-4 gap-1.5" dir="ltr">
             {growthItems.map((item) => {
+              if (item.value === undefined) {
+                return (
+                  <div
+                    key={item.label}
+                    className="rounded-xl px-1.5 py-1 text-center border bg-slate-100 border-slate-200 text-slate-400"
+                  >
+                    <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                      {item.label}
+                    </span>
+                    <span className="block text-[11px] font-black">—</span>
+                  </div>
+                );
+              }
               const pos = item.value >= 0;
               return (
                 <div

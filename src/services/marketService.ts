@@ -29,8 +29,10 @@ interface FirestoreStockDoc {
   dividendYield?: number;
   weeklyGrowthPercent?: number;
   monthlyGrowthPercent?: number;
+  threeMonthGrowthPercent?: number;
+  sixMonthGrowthPercent?: number;
   yearlyGrowthPercent?: number;
-  fiveYearGrowthPercent?: number;
+  ytdGrowthPercent?: number;
   volatility?: VolatilityRating;
   updatedAt?: string;
 }
@@ -53,8 +55,8 @@ class MarketService {
     this.loadCache();
     STOCK_CATALOG.forEach((entry) => {
       const cached = this.cache[entry.ticker];
-      const price = cached?.currentPrice || entry.fallbackPrice;
-      const prevClose = cached?.previousClose || entry.fallbackPrice;
+      const price = cached?.currentPrice || 0;
+      const prevClose = cached?.previousClose || 0;
 
       this.stocks.set(entry.ticker, {
         ticker: entry.ticker,
@@ -72,16 +74,18 @@ class MarketService {
         peRatio: cached?.peRatio ?? 0,
         dividendYield: cached?.dividendYield ?? 0,
         volatility: cached?.volatility ?? entry.volatility,
-        sparkline: [prevClose, price],
+        sparkline: price > 0 ? [prevClose || price, price] : [],
         kidDescription: entry.kidDescription,
         howTheyMakeMoney: entry.howTheyMakeMoney,
-        fiftyTwoWeekHigh: cached?.fiftyTwoWeekHigh ?? Number((price * 1.15).toFixed(2)),
-        fiftyTwoWeekLow: cached?.fiftyTwoWeekLow ?? Number((price * 0.85).toFixed(2)),
+        fiftyTwoWeekHigh: cached?.fiftyTwoWeekHigh ?? 0,
+        fiftyTwoWeekLow: cached?.fiftyTwoWeekLow ?? 0,
         weeklyGrowthPercent: cached?.weeklyGrowthPercent,
         monthlyGrowthPercent: cached?.monthlyGrowthPercent,
+        threeMonthGrowthPercent: cached?.threeMonthGrowthPercent,
+        sixMonthGrowthPercent: cached?.sixMonthGrowthPercent,
         yearlyGrowthPercent: cached?.yearlyGrowthPercent,
-        fiveYearGrowthPercent: cached?.fiveYearGrowthPercent,
-        isLiveQuote: Boolean(cached?.currentPrice),
+        ytdGrowthPercent: cached?.ytdGrowthPercent,
+        isLiveQuote: Boolean(cached?.currentPrice && cached.currentPrice > 0),
       });
     });
   }
@@ -148,13 +152,29 @@ class MarketService {
       dividendYield: data.dividendYield ?? existing.dividendYield,
       weeklyGrowthPercent: data.weeklyGrowthPercent ?? existing.weeklyGrowthPercent,
       monthlyGrowthPercent: data.monthlyGrowthPercent ?? existing.monthlyGrowthPercent,
+      threeMonthGrowthPercent: data.threeMonthGrowthPercent ?? existing.threeMonthGrowthPercent,
+      sixMonthGrowthPercent: data.sixMonthGrowthPercent ?? existing.sixMonthGrowthPercent,
       yearlyGrowthPercent: data.yearlyGrowthPercent ?? existing.yearlyGrowthPercent,
-      fiveYearGrowthPercent: data.fiveYearGrowthPercent ?? existing.fiveYearGrowthPercent,
+      ytdGrowthPercent: data.ytdGrowthPercent ?? existing.ytdGrowthPercent,
       volatility: data.volatility ?? existing.volatility,
       sparkline: [previousClose, currentPrice],
       isLiveQuote: true,
     });
     return true;
+  }
+
+  public setTestQuote(ticker: string, price: number): void {
+    const sym = ticker.toUpperCase();
+    const existing = this.stocks.get(sym);
+    if (!existing) return;
+    this.stocks.set(sym, {
+      ...existing,
+      currentPrice: price,
+      previousClose: price,
+      dailyChange: 0,
+      dailyChangePercent: 0,
+      isLiveQuote: true,
+    });
   }
 
   public getAllStocks(): StockInfo[] {

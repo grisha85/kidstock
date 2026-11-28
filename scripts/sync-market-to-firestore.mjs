@@ -138,12 +138,26 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
         ? Number(m['5DayPriceReturnDaily'].toFixed(1))
         : undefined,
     monthlyGrowthPercent:
+      typeof m.monthToDatePriceReturnDaily === 'number'
+        ? Number(m.monthToDatePriceReturnDaily.toFixed(1))
+        : typeof m['13WeekPriceReturnDaily'] === 'number'
+          ? Number((m['13WeekPriceReturnDaily'] / 3).toFixed(1))
+          : undefined,
+    threeMonthGrowthPercent:
       typeof m['13WeekPriceReturnDaily'] === 'number'
-        ? Number((m['13WeekPriceReturnDaily'] / 3).toFixed(1))
+        ? Number(m['13WeekPriceReturnDaily'].toFixed(1))
+        : undefined,
+    sixMonthGrowthPercent:
+      typeof m['26WeekPriceReturnDaily'] === 'number'
+        ? Number(m['26WeekPriceReturnDaily'].toFixed(1))
         : undefined,
     yearlyGrowthPercent:
       typeof m['52WeekPriceReturnDaily'] === 'number'
         ? Number(m['52WeekPriceReturnDaily'].toFixed(1))
+        : undefined,
+    ytdGrowthPercent:
+      typeof m.yearToDatePriceReturnDaily === 'number'
+        ? Number(m.yearToDatePriceReturnDaily.toFixed(1))
         : undefined,
     volatility,
     updatedAt: new Date().toISOString(),

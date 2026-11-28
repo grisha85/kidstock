@@ -7,6 +7,8 @@ describe('PortfolioEngine', () => {
   beforeEach(() => {
     portfolioEngine.reset();
     portfolioEngine.setParentAuthorized(true);
+    marketService.setTestQuote('AAPL', 230);
+    marketService.setTestQuote('MSFT', 420);
   });
 
   it('depletes lots in strict FIFO order (oldest first)', () => {

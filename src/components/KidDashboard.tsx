@@ -598,14 +598,16 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
 
                     <div className="text-right">
                       <div className="font-black text-sm text-slate-900">
-                        {formatCurrency(stock.currentPrice)}
+                        {stock.currentPrice > 0 ? formatCurrency(stock.currentPrice) : '—'}
                       </div>
-                      <span
-                        dir="ltr"
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-block ${dailyFmt.badgeClasses}`}
-                      >
-                        {dailyFmt.percentFormatted}
-                      </span>
+                      {stock.currentPrice > 0 && (
+                        <span
+                          dir="ltr"
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-block ${dailyFmt.badgeClasses}`}
+                        >
+                          {dailyFmt.percentFormatted}
+                        </span>
+                      )}
                     </div>
                   </div>
 

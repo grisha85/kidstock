@@ -48,8 +48,10 @@ export interface StockInfo {
   pastBehavior?: StockPastBehavior;
   weeklyGrowthPercent?: number;
   monthlyGrowthPercent?: number;
+  threeMonthGrowthPercent?: number;
+  sixMonthGrowthPercent?: number;
   yearlyGrowthPercent?: number;
-  fiveYearGrowthPercent?: number;
+  ytdGrowthPercent?: number;
   isLiveQuote?: boolean;
   fiftyTwoWeekHigh: number;
   fiftyTwoWeekLow: number;
