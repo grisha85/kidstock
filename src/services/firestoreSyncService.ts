@@ -133,7 +133,6 @@ class FirestoreSyncService {
             this.currentChildId = childData.id;
 
             const famCurrency = famData.currencySymbol || '$';
-            localStorage.setItem('kidstock_currency_symbol', famCurrency);
             portfolioEngine.loadFamilyData({
               ...portfolioEngine.getFamilyData(),
               parentEmail: famData.parentEmail,
@@ -165,7 +164,6 @@ class FirestoreSyncService {
           : '';
 
         const famCurrency = famData.currencySymbol || '$';
-        localStorage.setItem('kidstock_currency_symbol', famCurrency);
         portfolioEngine.loadFamilyData({
           ...portfolioEngine.getFamilyData(),
           parentEmail: cleanEmail,
@@ -226,9 +224,6 @@ class FirestoreSyncService {
       (snapshot) => {
         const famData = snapshot.data() as Partial<FamilyData> | undefined;
         if (famData) {
-          if (famData.currencySymbol) {
-            localStorage.setItem('kidstock_currency_symbol', famData.currencySymbol);
-          }
           const current = portfolioEngine.getFamilyData();
           const currencyChanged =
             famData.currencySymbol && current.currencySymbol !== famData.currencySymbol;

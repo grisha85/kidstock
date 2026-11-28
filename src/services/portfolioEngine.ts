@@ -8,7 +8,7 @@ import {
   RecurringDepositConfig,
 } from '../types';
 import { marketService } from './marketService';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, setActiveCurrencySymbol } from '../utils/formatters';
 
 export interface PortfolioChangeMeta {
   source?: 'local' | 'remote';
@@ -46,9 +46,7 @@ class PortfolioEngine {
 
   private saveData(newData: FamilyData, meta: PortfolioChangeMeta = { source: 'local' }) {
     this.data = newData;
-    if (typeof window !== 'undefined' && newData.currencySymbol) {
-      localStorage.setItem('kidstock_currency_symbol', newData.currencySymbol);
-    }
+    setActiveCurrencySymbol(newData.currencySymbol || '$');
     this.notify(meta);
   }
 

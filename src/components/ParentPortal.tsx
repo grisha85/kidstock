@@ -809,7 +809,6 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
                         type="button"
                         onClick={() => {
                           soundService.playClick();
-                          localStorage.setItem('kidstock_currency_symbol', c.symbol);
                           portfolioEngine.updateFamilySettings({ currencySymbol: c.symbol });
                           void firestoreSyncService.syncFamilyCurrency(c.symbol);
                           showBanner(

@@ -12,11 +12,14 @@ export interface FormattedGainLoss {
   textClasses: string; // CSS classes for plain text
 }
 
+let activeCurrencySymbol = '$';
+
+export function setActiveCurrencySymbol(symbol: string): void {
+  activeCurrencySymbol = symbol || '$';
+}
+
 export function getActiveCurrencySymbol(): string {
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('kidstock_currency_symbol') || '$';
-  }
-  return '$';
+  return activeCurrencySymbol;
 }
 
 export function formatCurrency(amount: number, currencySymbol = getActiveCurrencySymbol()): string {

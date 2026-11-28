@@ -31,19 +31,6 @@ class FirebaseAuthService {
     if (this.initialized) return;
     this.initialized = true;
 
-    // Check localStorage ONLY for offline demo session; real Firebase sessions wait for onAuthStateChanged
-    const stored = localStorage.getItem('kidstock_auth_session_v1');
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored) as AuthSessionUser;
-        if (parsed?.isDemo) {
-          this.currentUser = parsed;
-        }
-      } catch {
-        this.currentUser = null;
-      }
-    }
-
     if (isFirebaseConfigured() && auth) {
       onAuthStateChanged(auth, (fbUser: FirebaseUser | null) => {
         if (fbUser && fbUser.email) {
@@ -56,10 +43,8 @@ class FirebaseAuthService {
             isDemo: false,
           };
           this.currentUser = updatedUser;
-          localStorage.setItem('kidstock_auth_session_v1', JSON.stringify(updatedUser));
         } else if (!this.currentUser?.isDemo) {
           this.currentUser = null;
-          localStorage.removeItem('kidstock_auth_session_v1');
         }
         this.notify();
       });
@@ -101,7 +86,6 @@ class FirebaseAuthService {
           isParent: false,
           isDemo: false,
         };
-        localStorage.setItem('kidstock_auth_session_v1', JSON.stringify(this.currentUser));
         this.notify();
         return { success: true };
       }
@@ -119,7 +103,6 @@ class FirebaseAuthService {
       isParent: true,
       isDemo: true,
     };
-    localStorage.setItem('kidstock_auth_session_v1', JSON.stringify(this.currentUser));
     this.notify();
     return { success: true };
   }
@@ -132,7 +115,6 @@ class FirebaseAuthService {
       isParent: false,
       isDemo: true,
     };
-    localStorage.setItem('kidstock_auth_session_v1', JSON.stringify(this.currentUser));
     this.notify();
     return { success: true };
   }
@@ -146,7 +128,6 @@ class FirebaseAuthService {
       }
     }
     this.currentUser = null;
-    localStorage.removeItem('kidstock_auth_session_v1');
     this.notify();
   }
 }
