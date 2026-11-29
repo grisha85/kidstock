@@ -525,6 +525,133 @@ class PortfolioEngine {
     return { success: true, proceeds, realizedProfit: realizedGainLoss };
   }
 
+  /**
+   * Parent-only repair: updates an active buy lot's buyPrice to the current live market price
+   * while preserving totalCost, eliminating phantom P&L caused by stale/cached prices.
+   */
+  public repriceBuyLotToLive(lotId: string): {
+    success: boolean;
+    updatedLot?: BuyLot;
+    updatedTx?: TransactionRecord;
+    error?: string;
+  } {
+    if (!this.isParentAuthorized) {
+      return { success: false, error: 'Parent authorization required.' };
+    }
+
+    const lot = this.data.buyLots.find((l) => l.id === lotId && l.remainingShares > 0);
+    if (!lot) {
+      return { success: false, error: 'Active buy lot not found.' };
+    }
+
+    const stock = marketService.getStock(lot.ticker);
+    if (!stock || stock.currentPrice <= 0) {
+      return { success: false, error: 'Live market price not loaded yet.' };
+    }
+
+    const livePrice = stock.currentPrice;
+    const newShares = Number((lot.totalCost / livePrice).toFixed(6));
+    if (newShares <= 0) {
+      return { success: false, error: 'Invalid share calculation.' };
+    }
+
+    const wasUntouched = Math.abs(lot.originalShares - lot.remainingShares) < 0.000001;
+    const updatedLot: BuyLot = {
+      ...lot,
+      buyPrice: livePrice,
+      originalShares: wasUntouched ? newShares : Number((lot.originalShares - lot.remainingShares + newShares).toFixed(6)),
+      remainingShares: newShares,
+      note: `Bought ${newShares} shares of ${stock.name}`,
+    };
+
+    const lotTime = new Date(lot.buyDate).getTime();
+    let updatedTx: TransactionRecord | undefined;
+    const updatedTransactions = this.data.transactions.map((tx) => {
+      if (
+        !updatedTx &&
+        tx.type === 'BUY_STOCK' &&
+        tx.childId === lot.childId &&
+        tx.ticker === lot.ticker &&
+        Math.abs(new Date(tx.timestamp).getTime() - lotTime) < 5000
+      ) {
+        updatedTx = {
+          ...tx,
+          shares: newShares,
+          pricePerShare: livePrice,
+          note: `Bought ${newShares} sh @ ${formatCurrency(livePrice)}`,
+        };
+        return updatedTx;
+      }
+      return tx;
+    });
+
+    this.saveData({
+      ...this.data,
+      buyLots: this.data.buyLots.map((l) => (l.id === lot.id ? updatedLot : l)),
+      transactions: updatedTransactions,
+      lastSync: new Date().toISOString(),
+    });
+
+    return { success: true, updatedLot, updatedTx };
+  }
+
+  /**
+   * Parent-only void: cancels an active buy lot and refunds its remaining cost basis back to the child's cash balance.
+   */
+  public cancelBuyLotAndRefund(lotId: string): {
+    success: boolean;
+    deletedLotId?: string;
+    deletedTxId?: string;
+    updatedChild?: ChildProfile;
+    error?: string;
+  } {
+    if (!this.isParentAuthorized) {
+      return { success: false, error: 'Parent authorization required.' };
+    }
+
+    const lot = this.data.buyLots.find((l) => l.id === lotId && l.remainingShares > 0);
+    if (!lot) {
+      return { success: false, error: 'Active buy lot not found.' };
+    }
+
+    const child = this.getChild(lot.childId);
+    if (!child) {
+      return { success: false, error: 'Child account not found.' };
+    }
+
+    const refundedCash = Number((child.cashBalance + lot.totalCost).toFixed(2));
+    const updatedChild: ChildProfile = { ...child, cashBalance: refundedCash };
+
+    const lotTime = new Date(lot.buyDate).getTime();
+    const wasUntouched = Math.abs(lot.originalShares - lot.remainingShares) < 0.000001;
+    let deletedTxId: string | undefined;
+
+    const updatedTransactions = this.data.transactions.filter((tx) => {
+      if (
+        wasUntouched &&
+        !deletedTxId &&
+        tx.type === 'BUY_STOCK' &&
+        tx.childId === lot.childId &&
+        tx.ticker === lot.ticker &&
+        Math.abs(new Date(tx.timestamp).getTime() - lotTime) < 5000
+      ) {
+        deletedTxId = tx.id;
+        return false;
+      }
+      return true;
+    });
+
+    this.saveData({
+      ...this.data,
+      profiles: this.data.profiles.map((p) => (p.id === child.id ? updatedChild : p)),
+      buyLots: this.data.buyLots.filter((l) => l.id !== lot.id),
+      transactions: updatedTransactions,
+      lastSync: new Date().toISOString(),
+    });
+
+    return { success: true, deletedLotId: lot.id, deletedTxId, updatedChild };
+  }
+
   // ================= AGGREGATED HOLDINGS & LOT INSPECTION =================
   /**
    * Returns aggregated holdings for a child, complete with nested buy batches (lots)
@@ -552,8 +679,9 @@ class PortfolioEngine {
       const currentPrice = stock?.currentPrice || 0;
 
       const totalShares = Number(lots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(6));
-      const totalCost = Number(lots.reduce((sum, l) => sum + l.remainingShares * l.buyPrice, 0).toFixed(2));
-      const avgBuyPrice = totalShares > 0 ? Number((totalCost / totalShares).toFixed(2)) : 0;
+      const rawTotalCost = lots.reduce((sum, l) => sum + l.remainingShares * l.buyPrice, 0);
+      const totalCost = Number(rawTotalCost.toFixed(2));
+      const avgBuyPrice = totalShares > 0 ? Number((rawTotalCost / totalShares).toFixed(2)) : 0;
       const currentValue = Number((totalShares * currentPrice).toFixed(2));
       const unrealizedGainLoss = Number((currentValue - totalCost).toFixed(2));
       const gainLossPercent = totalCost > 0 ? Number(((unrealizedGainLoss / totalCost) * 100).toFixed(2)) : 0;

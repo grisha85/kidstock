@@ -163,4 +163,31 @@ describe('PortfolioEngine', () => {
     const mondayTradeSec = Math.floor(new Date('2026-11-30T15:30:00Z').getTime() / 1000);
     assert.equal(hasUsMarketOpenedToday(mondayTradeSec, new Date('2026-11-30T16:00:00Z')), true);
   });
+
+  it('repairs stale buy lot price to live market price and supports cancel & refund', () => {
+    const child = portfolioEngine.addChild('Leo', 'identicon', '#3B82F6', 'leo@example.com', 50);
+    // Simulate a lot bought at stale 915.00 price before live 1097.81 quote loaded
+    marketService.setTestQuote('COST', 915);
+    const buyRes = portfolioEngine.buyStock(child.id, 'COST', { dollarAmount: 10 });
+    assert.equal(buyRes.success, true);
+    assert.ok(buyRes.lot);
+
+    // Live price loads at 1097.81 -> phantom +1.97 profit
+    marketService.setTestQuote('COST', 1097.81);
+    assert.equal(portfolioEngine.getAggregatedHoldings(child.id)[0].unrealizedGainLoss, 2);
+
+    // Parent syncs lot to live price -> 0.00 unrealized gain/loss, $10.00 value preserved
+    const repairRes = portfolioEngine.repriceBuyLotToLive(buyRes.lot.id);
+    assert.equal(repairRes.success, true);
+    const repairedHolding = portfolioEngine.getAggregatedHoldings(child.id)[0];
+    assert.equal(repairedHolding.avgBuyPrice, 1097.81);
+    assert.equal(repairedHolding.currentValue, 10);
+    assert.equal(repairedHolding.unrealizedGainLoss, 0);
+
+    // Parent cancels lot -> $10.00 refunded to cash (back to $50.00), 0 holdings
+    const cancelRes = portfolioEngine.cancelBuyLotAndRefund(buyRes.lot.id);
+    assert.equal(cancelRes.success, true);
+    assert.equal(portfolioEngine.getChild(child.id)?.cashBalance, 50);
+    assert.equal(portfolioEngine.getAggregatedHoldings(child.id).length, 0);
+  });
 });

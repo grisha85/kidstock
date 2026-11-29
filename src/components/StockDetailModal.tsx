@@ -93,7 +93,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   const maxSellAmount = ownedValue;
   const canSell = hasLivePrice && sellAmount > 0 && sellAmount <= maxSellAmount + 0.01;
 
-  const handleExecuteBuy = () => {
+  const handleExecuteBuy = async () => {
     if (isSubmitting) return;
     if (!hasEnoughCash) {
       setFeedbackMsg({
@@ -109,14 +109,16 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
     }
 
     setIsSubmitting(true);
-    const result = portfolioEngine.buyStock(child.id, stock.ticker, { dollarAmount: buyAmount });
+    await marketService.fetchStockDetails(stock.ticker);
+    const freshStock = marketService.getStock(stock.ticker) || stock;
+    const result = portfolioEngine.buyStock(child.id, freshStock.ticker, { dollarAmount: buyAmount });
     if (result.success) {
       soundService.playTradeSuccess();
       onTradeComplete({
         action: 'buy',
-        stockName: stock.name,
+        stockName: freshStock.name,
         amount: buyAmount,
-        pricePerShare: stock.currentPrice,
+        pricePerShare: freshStock.currentPrice,
       });
       onClose();
     } else {
@@ -129,7 +131,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
     }
   };
 
-  const handleExecuteSell = () => {
+  const handleExecuteSell = async () => {
     if (isSubmitting) return;
     if (!canSell && !sellAllMode) {
       setFeedbackMsg({
@@ -141,19 +143,21 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
     }
 
     setIsSubmitting(true);
+    await marketService.fetchStockDetails(stock.ticker);
+    const freshStock = marketService.getStock(stock.ticker) || stock;
     const sharesToSell = sellAllMode
       ? ownedShares
-      : Number((sellAmount / stock.currentPrice).toFixed(4));
-    const result = portfolioEngine.sellStock(child.id, stock.ticker, sharesToSell, undefined, {
+      : Number((sellAmount / freshStock.currentPrice).toFixed(6));
+    const result = portfolioEngine.sellStock(child.id, freshStock.ticker, sharesToSell, undefined, {
       sellAll: sellAllMode,
     });
     if (result.success) {
       soundService.playCashRegister();
       onTradeComplete({
         action: 'sell',
-        stockName: stock.name,
+        stockName: freshStock.name,
         amount: sellAllMode ? (result.proceeds ?? sellAmount) : sellAmount,
-        pricePerShare: stock.currentPrice,
+        pricePerShare: freshStock.currentPrice,
       });
       onClose();
     } else {

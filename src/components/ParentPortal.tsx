@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { FamilyData } from '../types';
 import { portfolioEngine } from '../services/portfolioEngine';
 import { firestoreSyncService } from '../services/firestoreSyncService';
+import { marketService } from '../services/marketService';
 import { soundService } from '../services/soundService';
 import { formatCurrency, getActiveCurrencySymbol } from '../utils/formatters';
 import {
@@ -63,6 +64,17 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (activeTab === 'ledger') {
+      const tickers = familyData.buyLots
+        .filter((l) => l.remainingShares > 0)
+        .map((l) => l.ticker);
+      if (tickers.length > 0) {
+        void marketService.refreshTickers(tickers);
+      }
+    }
+  }, [activeTab, familyData.buyLots]);
   const [vaultAction, setVaultAction] = useState<'deposit' | 'withdraw'>('deposit');
   const [vaultAmount, setVaultAmount] = useState<string>('20.00');
   const [vaultNote, setVaultNote] = useState<string>('Allowance from Parent');
@@ -700,7 +712,111 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
 
           {/* TAB 3: FAMILY MASTER LEDGER */}
           {activeTab === 'ledger' && (
-            <div className="space-y-4">
+            <div className="space-y-6">
+              {/* Active Buy Lots Management (Reprice stale lots or Cancel & Refund) */}
+              {familyData.buyLots.some((l) => l.remainingShares > 0) && (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div>
+                    <h4 className="font-extrabold text-slate-900 text-sm">
+                      {isHe ? 'מנות קנייה פעילות (תיקון מחיר / ביטול עסקה)' : 'Active Buy Lots (Sync Price / Cancel & Refund)'}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      {isHe
+                        ? 'סנכרן מנת קנייה למחיר השוק הנוכחי (לתיקון פערי מחיר ישנים) או בטל רכישה והחזר מזומן לילד.'
+                        : 'Sync any buy lot to the live market price (fixes stale-price buys) or cancel the lot and refund cash.'}
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {familyData.buyLots
+                      .filter((l) => l.remainingShares > 0)
+                      .map((lot) => {
+                        const lotChild = familyData.profiles.find((p) => p.id === lot.childId);
+                        const liveStock = marketService.getStock(lot.ticker);
+                        const livePrice = liveStock?.currentPrice || 0;
+                        const priceDiffers = livePrice > 0 && Math.abs(livePrice - lot.buyPrice) > 0.01;
+
+                        return (
+                          <div
+                            key={lot.id}
+                            className="p-3 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <StockLogo ticker={lot.ticker} name={lot.ticker} size="sm" />
+                              <div>
+                                <span className="font-extrabold text-slate-900">
+                                  {lotChild?.name || lot.childId} · {lot.ticker}
+                                </span>
+                                <span className="block text-slate-500">
+                                  {isHe ? 'השקעה:' : 'Invested:'} <strong>{formatCurrency(lot.totalCost)}</strong> ·{' '}
+                                  {isHe ? 'נקנה ב-' : 'Buy @'} <strong>{formatCurrency(lot.buyPrice)}</strong>
+                                  {livePrice > 0 && (
+                                    <>
+                                      {' '}· {isHe ? 'מחיר שוק:' : 'Live:'}{' '}
+                                      <strong className="text-blue-700">{formatCurrency(livePrice)}</strong>
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {priceDiffers && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await marketService.fetchStockDetails(lot.ticker);
+                                    const res = portfolioEngine.repriceBuyLotToLive(lot.id);
+                                    if (res.success && res.updatedLot) {
+                                      soundService.playSuccess();
+                                      await firestoreSyncService.syncRepricedLot(res.updatedLot, res.updatedTx);
+                                      onDataUpdated();
+                                      showBanner(
+                                        isHe
+                                          ? `מחיר הקנייה של ${lot.ticker} עודכן למחיר השוק (${formatCurrency(res.updatedLot.buyPrice)})`
+                                          : `Synced ${lot.ticker} buy price to live market (${formatCurrency(res.updatedLot.buyPrice)}).`
+                                      );
+                                    } else {
+                                      showBanner(res.error || 'Failed to sync price.', 'error');
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition-colors"
+                                >
+                                  {isHe ? 'סנכרן למחיר שוק' : 'Sync to Live Price'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = portfolioEngine.cancelBuyLotAndRefund(lot.id);
+                                  if (res.success && res.deletedLotId && res.updatedChild) {
+                                    soundService.playClick();
+                                    await firestoreSyncService.syncCancelledLot(
+                                      res.deletedLotId,
+                                      res.deletedTxId,
+                                      res.updatedChild
+                                    );
+                                    onDataUpdated();
+                                    showBanner(
+                                      isHe
+                                        ? `הרכישה של ${lot.ticker} בוטלה ו-${formatCurrency(lot.totalCost)} הוחזרו למזומן.`
+                                        : `Cancelled ${lot.ticker} lot and refunded ${formatCurrency(lot.totalCost)} to cash.`
+                                    );
+                                  } else {
+                                    showBanner(res.error || 'Failed to cancel lot.', 'error');
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition-colors"
+                              >
+                                {isHe ? 'בטל והחזר מזומן' : 'Cancel & Refund'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-between items-center">
                 <h4 className="font-extrabold text-slate-900 text-base">
                   All Family Transactions ({familyData.transactions.length})
