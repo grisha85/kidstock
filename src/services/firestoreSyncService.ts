@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -40,7 +39,6 @@ class FirestoreSyncService {
   private isCurrentUserParent = false;
   private currentChildId: string | null = null;
   private knownTxIds: Set<string> = new Set();
-  private lastKnownMemberEmailsKey: string | null = null;
   private activeUserEmail: string | null = null;
   private initPromise: Promise<{ isParent: boolean; childProfile?: ChildProfile; error?: string }> | null = null;
   private syncQueue: Promise<void> = Promise.resolve();
@@ -85,90 +83,53 @@ class FirestoreSyncService {
     this.clearListeners();
 
     try {
-      const familiesRef = collection(db, 'families');
-      const candidateDocs: any[] = [];
-      let memberQueryError: unknown = null;
+      const matchedSnap = await getDocs(
+        query(collection(db, 'families'), where('memberEmails', 'array-contains', cleanEmail))
+      );
 
-      try {
-        const memberQuery = query(familiesRef, where('memberEmails', 'array-contains', cleanEmail));
-        const matchedSnap = await getDocs(memberQuery);
-        candidateDocs.push(...matchedSnap.docs);
-      } catch (qErr) {
-        memberQueryError = qErr;
-        console.warn('memberEmails query failed, trying legacy family lookup:', qErr);
-      }
-
-      // O(1) fallback for legacy parent family docs that don't yet have memberEmails
-      if (candidateDocs.length === 0) {
-        const legacyFamilyId = `fam_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-        try {
-          const legacySnap = await getDoc(doc(db, 'families', legacyFamilyId));
-          if (legacySnap.exists()) {
-            candidateDocs.push(legacySnap);
-          }
-        } catch {
-          // Ignore if legacy doc does not exist or permission denied
-        }
-      }
-
-      // If memberQuery failed with a permission error and no legacy parent doc matched, surface the error
-      if (candidateDocs.length === 0 && memberQueryError) {
-        throw memberQueryError;
-      }
-
-      // 1. FIRST check if user is a registered Child in another parent's family
-      for (const famDoc of candidateDocs) {
+      // 1. Check if user is a registered Child in a family
+      for (const famDoc of matchedSnap.docs) {
         const famData = famDoc.data() as Partial<FamilyData>;
-        if (!famData.parentEmail) continue;
-        if (famData.parentEmail.toLowerCase() === cleanEmail) continue;
+        if (!famData.parentEmail || famData.parentEmail.toLowerCase() === cleanEmail) continue;
 
-        try {
-          const childrenRef = collection(db, 'families', famDoc.id, 'children');
-          const childQ = query(childrenRef, where('googleEmail', '==', cleanEmail));
-          const childSnap = await getDocs(childQ);
+        const childSnap = await getDocs(
+          query(collection(db, 'families', famDoc.id, 'children'), where('googleEmail', '==', cleanEmail))
+        );
 
-          if (!childSnap.empty) {
-            const childData = childSnap.docs[0].data() as ChildProfile;
-            this.currentFamilyId = famDoc.id;
-            this.isCurrentUserParent = false;
-            this.currentChildId = childData.id;
+        if (!childSnap.empty) {
+          const childData = childSnap.docs[0].data() as ChildProfile;
+          this.currentFamilyId = famDoc.id;
+          this.isCurrentUserParent = false;
+          this.currentChildId = childData.id;
 
-            const famCurrency = famData.currencySymbol || '$';
-            portfolioEngine.loadFamilyData({
-              ...portfolioEngine.getFamilyData(),
-              parentEmail: famData.parentEmail,
-              currencySymbol: famCurrency,
-              profiles: [childData],
-            });
+          portfolioEngine.loadFamilyData({
+            ...portfolioEngine.getFamilyData(),
+            parentEmail: famData.parentEmail,
+            currencySymbol: famData.currencySymbol || '$',
+            profiles: [childData],
+          });
 
-            this.startListening(famDoc.id, cleanEmail, childData.id);
-            return { isParent: false, childProfile: childData };
-          }
-        } catch (innerErr) {
-          console.warn(`Skipped family ${famDoc.id} during child lookup:`, innerErr);
+          this.startListening(famDoc.id, cleanEmail, childData.id);
+          return { isParent: false, childProfile: childData };
         }
       }
 
-      // 2. SECOND check if user is a Parent of an existing family
-      const matchedParentDoc = candidateDocs.find((d) => {
+      // 2. Check if user is a Parent of an existing family
+      const matchedParentDoc = matchedSnap.docs.find((d) => {
         const famData = d.data() as Partial<FamilyData>;
         return famData.parentEmail?.toLowerCase() === cleanEmail;
       });
 
       if (matchedParentDoc) {
-        const famData = matchedParentDoc.data() as Partial<FamilyData> & { memberEmails?: string[] };
+        const famData = matchedParentDoc.data() as Partial<FamilyData>;
         this.currentFamilyId = matchedParentDoc.id;
         this.isCurrentUserParent = true;
         this.currentChildId = null;
-        this.lastKnownMemberEmailsKey = Array.isArray(famData.memberEmails)
-          ? [...famData.memberEmails].sort().join(',')
-          : '';
 
-        const famCurrency = famData.currencySymbol || '$';
         portfolioEngine.loadFamilyData({
           ...portfolioEngine.getFamilyData(),
           parentEmail: cleanEmail,
-          currencySymbol: famCurrency,
+          currencySymbol: famData.currencySymbol || '$',
           ...(famData.recurringDeposits ? { recurringDeposits: famData.recurringDeposits } : {}),
         });
 
@@ -259,20 +220,6 @@ class FirestoreSyncService {
         if (profiles.length > 0 || !snapshot.metadata.fromCache) {
           const current = portfolioEngine.getFamilyData();
           portfolioEngine.loadFamilyData({ ...current, profiles });
-
-          // Auto-backfill memberEmails on legacy family docs once parent loads children
-          if (this.isCurrentUserParent && !snapshot.metadata.fromCache && db) {
-            const expectedMembers = buildMemberEmails(current.parentEmail || this.activeUserEmail || undefined, profiles);
-            const expectedKey = [...expectedMembers].sort().join(',');
-            if (expectedMembers.length > 0 && expectedKey !== this.lastKnownMemberEmailsKey) {
-              this.lastKnownMemberEmailsKey = expectedKey;
-              void setDoc(
-                doc(db, 'families', familyId),
-                { memberEmails: expectedMembers, lastSync: new Date().toISOString() },
-                { merge: true }
-              ).catch((e) => console.warn('Failed to backfill memberEmails:', e));
-            }
-          }
         }
       },
       (err) => console.error('Children listener error:', err)
@@ -322,7 +269,6 @@ class FirestoreSyncService {
     this.currentFamilyId = null;
     this.isCurrentUserParent = false;
     this.currentChildId = null;
-    this.lastKnownMemberEmailsKey = null;
     this.activeUserEmail = null;
     this.initPromise = null;
   }
