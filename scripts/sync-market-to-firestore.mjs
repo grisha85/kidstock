@@ -165,6 +165,7 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
     previousClose,
     dailyChange,
     dailyChangePercent,
+    quoteTimestamp: typeof q.t === 'number' && q.t > 0 ? q.t : undefined,
     fiftyTwoWeekHigh:
       typeof m['52WeekHigh'] === 'number' ? Number(m['52WeekHigh'].toFixed(2)) : undefined,
     fiftyTwoWeekLow:

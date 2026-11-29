@@ -355,7 +355,7 @@ class PortfolioEngine {
       if (!Number.isFinite(options.shares) || options.shares <= 0) {
         return { success: false, error: 'Invalid order amount' };
       }
-      shares = Number(options.shares.toFixed(4));
+      shares = Number(options.shares.toFixed(6));
       totalCost = Number((shares * price).toFixed(2));
     }
 
@@ -435,7 +435,7 @@ class PortfolioEngine {
       .sort((a, b) => new Date(a.buyDate).getTime() - new Date(b.buyDate).getTime());
 
     const totalOwnedShares = Number(
-      activeLots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(4)
+      activeLots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(6)
     );
 
     if (totalOwnedShares <= 0) {
@@ -449,7 +449,7 @@ class PortfolioEngine {
       if (!Number.isFinite(sharesToSell) || sharesToSell <= 0 || sharesToSell > totalOwnedShares + 0.0001) {
         return { success: false, error: `You only own ${totalOwnedShares.toFixed(4)} shares.` };
       }
-      effectiveSharesToSell = Math.min(Number(sharesToSell.toFixed(4)), totalOwnedShares);
+      effectiveSharesToSell = Math.min(Number(sharesToSell.toFixed(6)), totalOwnedShares);
     }
 
     const currentPrice = stock.currentPrice;
@@ -460,12 +460,12 @@ class PortfolioEngine {
     const updatedLotById = new Map<string, BuyLot>();
 
     for (const lot of activeLots) {
-      if (remainingToSell <= 0.00001) break;
+      if (remainingToSell <= 0.000001) break;
 
-      if (lot.remainingShares <= remainingToSell + 0.00001) {
+      if (lot.remainingShares <= remainingToSell + 0.000001) {
         const soldFromLot = lot.remainingShares;
         totalCostBasisOfSold += soldFromLot * lot.buyPrice;
-        remainingToSell = Number(Math.max(0, remainingToSell - soldFromLot).toFixed(4));
+        remainingToSell = Number(Math.max(0, remainingToSell - soldFromLot).toFixed(6));
 
         updatedLotById.set(lot.id, {
           ...lot,
@@ -475,7 +475,7 @@ class PortfolioEngine {
       } else {
         const soldFromLot = remainingToSell;
         totalCostBasisOfSold += soldFromLot * lot.buyPrice;
-        const newRemaining = Number((lot.remainingShares - soldFromLot).toFixed(4));
+        const newRemaining = Number((lot.remainingShares - soldFromLot).toFixed(6));
 
         updatedLotById.set(lot.id, {
           ...lot,
@@ -551,7 +551,7 @@ class PortfolioEngine {
       const domain = stock?.domain;
       const currentPrice = stock?.currentPrice || 0;
 
-      const totalShares = Number(lots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(4));
+      const totalShares = Number(lots.reduce((sum, l) => sum + l.remainingShares, 0).toFixed(6));
       const totalCost = Number(lots.reduce((sum, l) => sum + l.remainingShares * l.buyPrice, 0).toFixed(2));
       const avgBuyPrice = totalShares > 0 ? Number((totalCost / totalShares).toFixed(2)) : 0;
       const currentValue = Number((totalShares * currentPrice).toFixed(2));

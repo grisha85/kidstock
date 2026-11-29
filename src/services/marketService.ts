@@ -23,6 +23,7 @@ interface FirestoreStockDoc {
   previousClose?: number;
   dailyChange?: number;
   dailyChangePercent?: number;
+  quoteTimestamp?: number;
   fiftyTwoWeekHigh?: number;
   fiftyTwoWeekLow?: number;
   peRatio?: number;
@@ -36,6 +37,51 @@ interface FirestoreStockDoc {
   history1M?: Array<{ d: string; p: number }>;
   volatility?: VolatilityRating;
   updatedAt?: string;
+}
+
+/**
+ * Returns true only if the regular US stock market session (NYSE/Nasdaq, 09:30 ET Mon-Fri)
+ * has opened on today's New York calendar date AND (when quoteTimestampSec is provided)
+ * the latest trade quote is from today's New York date (handling US market holidays).
+ */
+export function hasUsMarketOpenedToday(
+  quoteTimestampSec?: number,
+  now: Date = new Date()
+): boolean {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+  if (parts.weekday === 'Sat' || parts.weekday === 'Sun') {
+    return false;
+  }
+
+  const hour = Number(parts.hour) % 24;
+  const minute = Number(parts.minute);
+  if (hour * 60 + minute < 9 * 60 + 30) {
+    return false;
+  }
+
+  if (typeof quoteTimestampSec === 'number' && quoteTimestampSec > 0) {
+    const qParts = Object.fromEntries(
+      fmt.formatToParts(new Date(quoteTimestampSec * 1000)).map((p) => [p.type, p.value])
+    );
+    const todayKey = `${parts.year}-${parts.month}-${parts.day}`;
+    const quoteKey = `${qParts.year}-${qParts.month}-${qParts.day}`;
+    if (todayKey !== quoteKey) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 class MarketService {
@@ -83,11 +129,21 @@ class MarketService {
     if (!existing || !data.currentPrice || data.currentPrice <= 0) return false;
 
     const currentPrice = Number(data.currentPrice.toFixed(2));
-    const previousClose = Number((data.previousClose ?? currentPrice).toFixed(2));
-    const dailyChange = Number((data.dailyChange ?? currentPrice - previousClose).toFixed(2));
-    const dailyChangePercent = Number(
-      (data.dailyChangePercent ?? (previousClose > 0 ? (dailyChange / previousClose) * 100 : 0)).toFixed(2)
-    );
+    const marketActiveToday = hasUsMarketOpenedToday(data.quoteTimestamp);
+    const previousClose = marketActiveToday
+      ? Number((data.previousClose ?? currentPrice).toFixed(2))
+      : currentPrice;
+    const dailyChange = marketActiveToday
+      ? Number((data.dailyChange ?? currentPrice - previousClose).toFixed(2))
+      : 0;
+    const dailyChangePercent = marketActiveToday
+      ? Number(
+          (
+            data.dailyChangePercent ??
+            (previousClose > 0 ? (dailyChange / previousClose) * 100 : 0)
+          ).toFixed(2)
+        )
+      : 0;
 
     this.stocks.set(sym, {
       ...existing,

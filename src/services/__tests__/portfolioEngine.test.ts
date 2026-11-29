@@ -1,7 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { portfolioEngine } from '../portfolioEngine.ts';
-import { marketService } from '../marketService.ts';
+import { marketService, hasUsMarketOpenedToday } from '../marketService.ts';
 
 describe('PortfolioEngine', () => {
   beforeEach(() => {
@@ -131,5 +131,36 @@ describe('PortfolioEngine', () => {
       portfolioEngine.importFamilyJson(JSON.stringify({ profiles: [], buyLots: [], transactions: [] })),
       true
     );
+  });
+
+  it('preserves 6-decimal share precision for high-priced stocks like COST ($1097.81)', () => {
+    marketService.setTestQuote('COST', 1097.81);
+    const child = portfolioEngine.addChild('Leo', 'identicon', '#3B82F6', 'leo@example.com', 50);
+    const buyRes = portfolioEngine.buyStock(child.id, 'COST', { dollarAmount: 10 });
+    assert.equal(buyRes.success, true);
+
+    const holdings = portfolioEngine.getAggregatedHoldings(child.id);
+    assert.equal(holdings.length, 1);
+    assert.equal(holdings[0].currentValue, 10);
+    assert.equal(holdings[0].unrealizedGainLoss, 0);
+
+    const sellRes = portfolioEngine.sellStock(child.id, 'COST', holdings[0].totalShares, undefined, {
+      sellAll: true,
+    });
+    assert.equal(sellRes.success, true);
+    assert.equal(sellRes.proceeds, 10);
+  });
+
+  it('zeros daily change when US market has not opened today (weekends, pre-market, holidays)', () => {
+    // Sunday 2026-11-29 15:00 UTC (10:00 AM ET Sunday) -> closed
+    assert.equal(hasUsMarketOpenedToday(undefined, new Date('2026-11-29T15:00:00Z')), false);
+    // Monday 2026-11-30 14:15 UTC (09:15 AM ET Monday, before 09:30 open) -> closed
+    assert.equal(hasUsMarketOpenedToday(undefined, new Date('2026-11-30T14:15:00Z')), false);
+    // Monday 2026-11-30 16:00 UTC (11:00 AM ET Monday) with Friday quote timestamp -> holiday/stale, closed
+    const fridayCloseSec = Math.floor(new Date('2026-11-27T21:00:00Z').getTime() / 1000);
+    assert.equal(hasUsMarketOpenedToday(fridayCloseSec, new Date('2026-11-30T16:00:00Z')), false);
+    // Monday 2026-11-30 16:00 UTC with Monday quote timestamp -> open
+    const mondayTradeSec = Math.floor(new Date('2026-11-30T15:30:00Z').getTime() / 1000);
+    assert.equal(hasUsMarketOpenedToday(mondayTradeSec, new Date('2026-11-30T16:00:00Z')), true);
   });
 });
