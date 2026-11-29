@@ -141,6 +141,27 @@ service cloud.firestore {
         (data[field] is string && data[field].size() <= maxLen);
     }
 
+    // Check if a live stock document exists in /stocks with a valid positive currentPrice
+    function hasLiveServerStock(ticker) {
+      let stockPath = /databases/$(database)/documents/stocks/$(ticker);
+      return ticker is string &&
+        ticker.size() > 0 &&
+        ticker.size() <= 16 &&
+        exists(stockPath) &&
+        'currentPrice' in get(stockPath).data &&
+        get(stockPath).data.currentPrice is number &&
+        get(stockPath).data.currentPrice > 0;
+    }
+
+    // Verify that a client-supplied trade price matches the live server stock price within $0.01
+    function matchesServerStockPrice(ticker, price) {
+      let stockPath = /databases/$(database)/documents/stocks/$(ticker);
+      return hasLiveServerStock(ticker) &&
+        price is number &&
+        price > 0 &&
+        math.abs(price - get(stockPath).data.currentPrice) < 0.01;
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -197,6 +218,13 @@ service cloud.firestore {
         isValidOptionalString(data, 'note', 500);
     }
 
+    function isValidBuyLotCreate(data) {
+      return isValidBuyLot(data) &&
+        matchesServerStockPrice(data.ticker, data.buyPrice) &&
+        data.remainingShares == data.originalShares &&
+        math.abs((data.originalShares * data.buyPrice) - data.totalCost) < 0.02;
+    }
+
     function isValidTransaction(data) {
       return hasOnlyAllowedFields([
           'id', 'timestamp', 'childId', 'type', 'ticker',
@@ -214,6 +242,28 @@ service cloud.firestore {
         (!('realizedGainLoss' in data) || data.realizedGainLoss is number) &&
         data.postBalance is number && data.postBalance >= 0 &&
         isValidOptionalString(data, 'note', 500);
+    }
+
+    function isValidTradeTransactionCreate(data) {
+      return (
+        data.type == 'BUY_STOCK' &&
+        isValidString(data, 'ticker', 1, 16) &&
+        'shares' in data && data.shares is number && data.shares > 0 &&
+        'pricePerShare' in data && data.pricePerShare is number && data.pricePerShare > 0 &&
+        matchesServerStockPrice(data.ticker, data.pricePerShare) &&
+        data.totalAmount < 0 &&
+        math.abs((-data.totalAmount) - (data.shares * data.pricePerShare)) < 0.02
+      ) || (
+        data.type == 'SELL_STOCK' &&
+        isValidString(data, 'ticker', 1, 16) &&
+        'shares' in data && data.shares is number && data.shares > 0 &&
+        'pricePerShare' in data && data.pricePerShare is number && data.pricePerShare > 0 &&
+        matchesServerStockPrice(data.ticker, data.pricePerShare) &&
+        data.totalAmount > 0 &&
+        math.abs(data.totalAmount - (data.shares * data.pricePerShare)) < 0.02
+      ) || (
+        data.type == 'DEPOSIT_CASH' || data.type == 'WITHDRAW_CASH'
+      );
     }
 
     // ===============================================================
@@ -301,7 +351,7 @@ service cloud.firestore {
             request.resource.data.childId is string &&
             isFamilyChildId(familyId, request.resource.data.childId)
           )
-        ) && isValidBuyLot(request.resource.data);
+        ) && isValidBuyLotCreate(request.resource.data);
 
         allow update: if (
           isParent(familyId) &&
@@ -344,7 +394,8 @@ service cloud.firestore {
             isFamilyChildId(familyId, request.resource.data.childId) &&
             (request.resource.data.type == 'BUY_STOCK' || request.resource.data.type == 'SELL_STOCK')
           )
-        ) && isValidTransaction(request.resource.data);
+        ) && isValidTransaction(request.resource.data) &&
+          isValidTradeTransactionCreate(request.resource.data);
 
         allow update: if isParent(familyId) &&
           request.resource.data.id == resource.data.id &&

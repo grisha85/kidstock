@@ -4,6 +4,7 @@ import { ChildProfile, AggregatedHolding } from '../types';
 import { marketService } from '../services/marketService';
 import { portfolioEngine } from '../services/portfolioEngine';
 import { soundService } from '../services/soundService';
+import { checkForAppUpdate } from '../utils/versionCheck';
 import {
   X,
   CheckCircle2,
@@ -109,6 +110,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
     }
 
     setIsSubmitting(true);
+    if (await checkForAppUpdate(true, true)) return;
     await marketService.fetchStockDetails(stock.ticker);
     const freshStock = marketService.getStock(stock.ticker) || stock;
     const result = portfolioEngine.buyStock(child.id, freshStock.ticker, { dollarAmount: buyAmount });
@@ -143,6 +145,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
     }
 
     setIsSubmitting(true);
+    if (await checkForAppUpdate(true, true)) return;
     await marketService.fetchStockDetails(stock.ticker);
     const freshStock = marketService.getStock(stock.ticker) || stock;
     const sharesToSell = sellAllMode
