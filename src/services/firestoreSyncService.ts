@@ -348,62 +348,6 @@ class FirestoreSyncService {
     }
   }
 
-  public async syncRepricedLot(lot: BuyLot, tx?: TransactionRecord): Promise<void> {
-    if (!db || !this.currentFamilyId || !this.isCurrentUserParent) return;
-    const firestoreDb = db;
-    const famId = this.currentFamilyId;
-
-    this.syncQueue = this.syncQueue.then(async () => {
-      try {
-        const batch = writeBatch(firestoreDb);
-        batch.set(doc(firestoreDb, 'families', famId, 'buyLots', lot.id), stripUndefined(lot));
-        if (tx) {
-          batch.set(doc(firestoreDb, 'families', famId, 'transactions', tx.id), stripUndefined(tx));
-          this.knownTxIds.add(tx.id);
-        }
-        await batch.commit();
-      } catch (e) {
-        console.warn('Failed to sync repriced lot to Firestore:', e);
-      }
-    });
-
-    return this.syncQueue;
-  }
-
-  public async syncCancelledLot(
-    lotId: string,
-    txId: string | undefined,
-    updatedChild: ChildProfile
-  ): Promise<void> {
-    if (!db || !this.currentFamilyId || !this.isCurrentUserParent) return;
-    const firestoreDb = db;
-    const famId = this.currentFamilyId;
-
-    this.syncQueue = this.syncQueue.then(async () => {
-      try {
-        const batch = writeBatch(firestoreDb);
-        batch.delete(doc(firestoreDb, 'families', famId, 'buyLots', lotId));
-        if (txId) {
-          batch.delete(doc(firestoreDb, 'families', famId, 'transactions', txId));
-          this.knownTxIds.delete(txId);
-        }
-        const normalizedChild = updatedChild.googleEmail
-          ? { ...updatedChild, googleEmail: updatedChild.googleEmail.toLowerCase().trim() }
-          : updatedChild;
-        batch.set(
-          doc(firestoreDb, 'families', famId, 'children', updatedChild.id),
-          stripUndefined(normalizedChild),
-          { merge: true }
-        );
-        await batch.commit();
-      } catch (e) {
-        console.warn('Failed to sync cancelled lot to Firestore:', e);
-      }
-    });
-
-    return this.syncQueue;
-  }
-
   public syncEntireFamily(family: FamilyData): Promise<void> {
     if (!db || !this.currentFamilyId) return Promise.resolve();
     const firestoreDb = db;
