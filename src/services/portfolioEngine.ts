@@ -8,7 +8,7 @@ import {
   RecurringDepositConfig,
 } from '../types';
 import { marketService } from './marketService';
-import { formatCurrency, setActiveCurrencySymbol } from '../utils/formatters';
+import { formatCurrency, setActiveCurrencySymbol, formatDateTime } from '../utils/formatters';
 
 export interface PortfolioChangeMeta {
   source?: 'local' | 'remote';
@@ -658,7 +658,7 @@ class PortfolioEngine {
     const headers = ['ID', 'Date', 'Child ID', 'Type', 'Ticker', 'Shares', 'Price', 'Total Amount', 'Realized Gain/Loss', 'Post Balance', 'Note'];
     const rows = txs.map((tx) => [
       this.escapeCsvCell(tx.id),
-      this.escapeCsvCell(new Date(tx.timestamp).toLocaleString()),
+      this.escapeCsvCell(formatDateTime(tx.timestamp)),
       this.escapeCsvCell(tx.childId),
       this.escapeCsvCell(tx.type),
       this.escapeCsvCell(tx.ticker || ''),

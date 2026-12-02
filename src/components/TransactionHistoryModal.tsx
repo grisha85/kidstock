@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { ChildProfile } from '../types';
 import { portfolioEngine } from '../services/portfolioEngine';
 import { soundService } from '../services/soundService';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatDateTime } from '../utils/formatters';
 import {
   X,
   History,
@@ -178,13 +178,8 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
                     return (
                       <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap">
-                          {new Date(tx.timestamp).toLocaleString([], {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap" dir="ltr">
+                          {formatDateTime(tx.timestamp)}
                         </td>
                         <td className="py-3 px-3">{typeBadge}</td>
                         <td className="py-3 px-3 font-extrabold text-slate-900">

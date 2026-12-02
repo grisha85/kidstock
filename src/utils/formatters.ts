@@ -78,3 +78,26 @@ export function formatGainLoss(
     textClasses,
   };
 }
+
+/**
+ * Formats an ISO date string or Date as dd/mm/yyyy.
+ */
+export function formatDate(input: string | Date): string {
+  const d = input instanceof Date ? input : new Date(input);
+  if (!Number.isFinite(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/**
+ * Formats an ISO date string or Date as dd/mm/yyyy HH:MM.
+ */
+export function formatDateTime(input: string | Date): string {
+  const d = input instanceof Date ? input : new Date(input);
+  if (!Number.isFinite(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${formatDate(d)} ${hh}:${min}`;
+}

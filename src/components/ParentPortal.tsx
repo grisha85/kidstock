@@ -4,7 +4,7 @@ import { FamilyData } from '../types';
 import { portfolioEngine } from '../services/portfolioEngine';
 import { firestoreSyncService } from '../services/firestoreSyncService';
 import { soundService } from '../services/soundService';
-import { formatCurrency, getActiveCurrencySymbol } from '../utils/formatters';
+import { formatCurrency, getActiveCurrencySymbol, formatDate } from '../utils/formatters';
 import {
   Unlock,
   PlusCircle,
@@ -742,8 +742,8 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
 
                       return (
                         <tr key={tx.id} className="hover:bg-slate-50">
-                          <td className="p-3 text-slate-500 whitespace-nowrap">
-                            {new Date(tx.timestamp).toLocaleDateString()}
+                          <td className="p-3 text-slate-500 whitespace-nowrap" dir="ltr">
+                            {formatDate(tx.timestamp)}
                           </td>
                           <td className="p-3 font-bold text-slate-900">
                             {child?.name || tx.childId}

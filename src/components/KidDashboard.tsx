@@ -7,7 +7,7 @@ import { GrowthHistoryChart } from './GrowthHistoryChart';
 import { StockLogo } from './StockLogo';
 import { MarketExplainerCard } from './MarketExplainerCard';
 import { ExplainerTooltip } from './ExplainerTooltip';
-import { formatGainLoss, formatCurrency } from '../utils/formatters';
+import { formatGainLoss, formatCurrency, formatDate } from '../utils/formatters';
 import {
   TrendingUp,
   TrendingDown,
@@ -460,7 +460,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
                                       : `Batch #${h.lots.length - idx}`}
                                   </span>
                                   <span className="text-[11px] text-slate-400">
-                                    {new Date(lot.buyDate).toLocaleDateString()} •{' '}
+                                    <span dir="ltr">{formatDate(lot.buyDate)}</span> •{' '}
                                     <span className="font-semibold text-slate-600">
                                       {isHe ? 'מחיר קנייה' : 'Buy @'} {formatCurrency(lot.buyPrice)}
                                     </span>
