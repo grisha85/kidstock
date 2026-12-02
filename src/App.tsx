@@ -133,13 +133,6 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Process any due monthly recurring deposits when parent session is active and profiles are hydrated
-  useEffect(() => {
-    if (isParentUser && familyData.profiles.length > 0 && familyData.recurringDeposits) {
-      portfolioEngine.processRecurringDeposits();
-    }
-  }, [isParentUser, familyData.profiles.length, familyData.recurringDeposits]);
-
   const currentChild: ChildProfile | null =
     familyData.profiles.find((p) => p.id === currentChildId) || familyData.profiles[0] || null;
 

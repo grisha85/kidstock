@@ -1,7 +1,7 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getGoogleAccessToken, toFirestoreFields } from './firestore-rest.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CATALOG_PATH = path.resolve(__dirname, '../src/data/stockCatalog.ts');
@@ -15,79 +15,6 @@ function parseCatalogEntries() {
     entries.push({ ticker: match[1], category: match[2] });
   }
   return entries;
-}
-
-function base64UrlEncode(input) {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
-  return buf.toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-}
-
-async function getGoogleAccessToken(serviceAccount) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const claimSet = base64UrlEncode(
-    JSON.stringify({
-      iss: serviceAccount.client_email,
-      scope: 'https://www.googleapis.com/auth/datastore',
-      aud: 'https://oauth2.googleapis.com/token',
-      exp: now + 3600,
-      iat: now,
-    })
-  );
-
-  const signInput = `${header}.${claimSet}`;
-  const signer = crypto.createSign('RSA-SHA256');
-  signer.update(signInput);
-  const signature = base64UrlEncode(signer.sign(serviceAccount.private_key));
-  const jwt = `${signInput}.${signature}`;
-
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: jwt,
-    }),
-  });
-
-  if (!tokenRes.ok) {
-    const errText = await tokenRes.text();
-    throw new Error(`Failed to obtain Google OAuth token (${tokenRes.status}): ${errText}`);
-  }
-
-  const tokenJson = await tokenRes.json();
-  return tokenJson.access_token;
-}
-
-function toFirestoreField(value) {
-  if (typeof value === 'string') return { stringValue: value };
-  if (typeof value === 'number' && Number.isFinite(value)) return { doubleValue: value };
-  if (typeof value === 'boolean') return { booleanValue: value };
-  if (Array.isArray(value)) {
-    return {
-      arrayValue: {
-        values: value
-          .map((item) => {
-            if (item && typeof item === 'object') {
-              return { mapValue: { fields: toFirestoreFields(item) } };
-            }
-            return toFirestoreField(item);
-          })
-          .filter(Boolean),
-      },
-    };
-  }
-  return null;
-}
-
-function toFirestoreFields(obj) {
-  const fields = {};
-  for (const [key, val] of Object.entries(obj)) {
-    if (val === undefined || val === null) continue;
-    const converted = toFirestoreField(val);
-    if (converted) fields[key] = converted;
-  }
-  return fields;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

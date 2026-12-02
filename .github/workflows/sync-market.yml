@@ -7,6 +7,8 @@ on:
     branches: [ main ]
     paths:
       - 'scripts/sync-market-to-firestore.mjs'
+      - 'scripts/process-recurring-deposits.mjs'
+      - 'scripts/firestore-rest.mjs'
       - 'src/data/stockCatalog.ts'
       - '.github/workflows/sync-market.yml'
   workflow_dispatch:
@@ -28,3 +30,8 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/sync-market-to-firestore.mjs
+
+      - name: Process recurring allowance deposits
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/process-recurring-deposits.mjs
