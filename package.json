@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "rolldown src/services/__tests__/portfolioEngine.test.ts --platform=node --format=esm -o /tmp/kidstock-test.mjs && node --test /tmp/kidstock-test.mjs",
+    "test": "rolldown src/services/__tests__/portfolioEngine.test.ts --platform=node --format=esm -o /tmp/kidstock-test.mjs && rolldown src/services/__tests__/portfolioInsights.test.ts --platform=node --format=esm -o /tmp/kidstock-insights-test.mjs && node --test /tmp/kidstock-test.mjs /tmp/kidstock-insights-test.mjs",
     "record:site": "node scripts/record_real_site.cjs"
   },
   "dependencies": {

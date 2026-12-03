@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
-import { ChildProfile, AccountStatus, AggregatedHolding, StockCategory } from '../types';
+import { ChildProfile, AccountStatus, AggregatedHolding, StockCategory, TransactionRecord } from '../types';
 import { marketService } from '../services/marketService';
 import { soundService } from '../services/soundService';
 import { GrowthHistoryChart } from './GrowthHistoryChart';
 import { StockLogo } from './StockLogo';
 import { MarketExplainerCard } from './MarketExplainerCard';
 import { ExplainerTooltip } from './ExplainerTooltip';
+import { PortfolioDiversityBar } from './PortfolioDiversityBar';
+import { InvestorMilestonesCard } from './InvestorMilestonesCard';
 import { formatGainLoss, formatCurrency, formatDate } from '../utils/formatters';
 import {
   TrendingUp,
@@ -22,6 +24,7 @@ interface KidDashboardProps {
   child: ChildProfile;
   accountStatus: AccountStatus;
   holdings: AggregatedHolding[];
+  transactions: TransactionRecord[];
   onSelectStock: (ticker: string) => void;
   onOpenHistory: () => void;
   showTourBanner?: boolean;
@@ -113,6 +116,7 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
   child,
   accountStatus,
   holdings,
+  transactions,
   onSelectStock,
   onOpenHistory,
   showTourBanner,
@@ -305,6 +309,8 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
           </button>
         </div>
 
+        <PortfolioDiversityBar holdings={holdings} />
+
         {holdings.length === 0 ? (
           <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400">
             <p className="text-sm font-bold text-slate-700">
@@ -493,6 +499,15 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
           </div>
         )}
       </div>
+
+      {/* =========================================================================
+          SECTION 2.2: INVESTOR MILESTONES (AUTO-UNLOCKED HABITS)
+         ========================================================================= */}
+      <InvestorMilestonesCard
+        holdings={holdings}
+        transactions={transactions}
+        accountStatus={accountStatus}
+      />
 
       {/* =========================================================================
           SECTION 2.5: HOW THE STOCK MARKET WORKS (EDUCATIONAL FOR 10y+ KIDS)

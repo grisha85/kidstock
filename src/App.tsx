@@ -140,6 +140,10 @@ export const App: React.FC = () => {
     ? portfolioEngine.getAggregatedHoldings(currentChild.id)
     : [];
 
+  const childTransactions = currentChild
+    ? portfolioEngine.getTransactions(currentChild.id)
+    : [];
+
   const accountStatus: AccountStatus = currentChild
     ? portfolioEngine.getAccountStatus(currentChild.id)
     : {
@@ -204,6 +208,7 @@ export const App: React.FC = () => {
             child={currentChild}
             accountStatus={accountStatus}
             holdings={holdings}
+            transactions={childTransactions}
             onSelectStock={(ticker) => setSelectedStockTicker(ticker)}
             onOpenHistory={() => setIsHistoryModalOpen(true)}
             showTourBanner={!currentChild.hasCompletedTour}
