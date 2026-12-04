@@ -13,6 +13,8 @@ import {
 import { StockLogo } from './StockLogo';
 import { StockMonthChart } from './StockMonthChart';
 import { StockKidIndicators } from './StockKidIndicators';
+import { StockResearchMissionBox } from './StockResearchMissionBox';
+import { computeLeveledMilestones } from '../services/portfolioInsights';
 import { getCompanyHistory } from '../data/companyHistory';
 import { getExtendedStockDetails } from '../data/extendedStockDetails';
 import { formatGainLoss, formatCurrency, getActiveCurrencySymbol } from '../utils/formatters';
@@ -21,6 +23,7 @@ interface StockDetailModalProps {
   ticker: string;
   child: ChildProfile;
   holdings: AggregatedHolding[];
+  currentLevel?: number;
   onClose: () => void;
   onTradeComplete: (trade?: {
     action: 'buy' | 'sell';
@@ -40,6 +43,7 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
   ticker,
   child,
   holdings,
+  currentLevel = 1,
   onClose,
   onTradeComplete,
 }) => {
@@ -57,7 +61,10 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
 
   useEffect(() => {
     void marketService.fetchStockDetails(ticker);
-  }, [ticker]);
+    if (currentLevel === 5) {
+      void marketService.fetchStockDetails('SPY');
+    }
+  }, [ticker, currentLevel]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -258,6 +265,26 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({
 
           {/* 3. Four Economic Indicators */}
           <StockKidIndicators stock={stock} />
+
+          {/* 3.5. Progressive Parameter Research Mission Qualifier */}
+          <StockResearchMissionBox
+            stock={stock}
+            holdings={holdings}
+            currentLevel={currentLevel}
+            isMissionCompleted={(() => {
+              const summary = computeLeveledMilestones({
+                holdings,
+                transactions: portfolioEngine.getTransactions(child.id),
+                accountStatus: portfolioEngine.getAccountStatus(child.id),
+                child,
+                levelStartTimes: portfolioEngine.getLevelStartTimes(child.id),
+              });
+              const lvl = summary.levels.find((l) => l.level === currentLevel);
+              return Boolean(
+                lvl?.milestones.find((m) => m.id.startsWith('research_'))?.unlocked
+              );
+            })()}
+          />
 
           {/* 4 & 5 & 6 & 7. Company Details & Market Insights Grid */}
           <div className="space-y-4">

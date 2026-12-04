@@ -8,7 +8,13 @@ interface StockKidIndicatorsProps {
   stock: StockInfo;
 }
 
-type IndicatorType = 'pe' | 'yearlyGrowth' | 'volatility' | 'growthPeriods';
+type IndicatorType =
+  | 'pe'
+  | 'yearlyGrowth'
+  | 'volatility'
+  | 'growthPeriods'
+  | 'dividend'
+  | 'marketCap';
 
 interface ExplainerDetail {
   title: { en: string; he: string };
@@ -71,6 +77,34 @@ const INDICATOR_EXPLAINERS: Record<IndicatorType, ExplainerDetail> = {
     whatItMeansForYou: {
       en: 'Short timeframes (1W, 1M) show recent momentum, while 1Y and 5Y show whether the company is building lasting value over time.',
       he: 'טווחים קצרים (שבוע, חודש) מראים תנועה עדכנית, בעוד שנה ו-5 שנים מראות אם החברה יוצרת ערך אמיתי לאורך זמן.',
+    },
+  },
+  dividend: {
+    title: {
+      en: 'What is Dividend Yield?',
+      he: 'מה זו תשואת דיבידנד?',
+    },
+    analogy: {
+      en: 'Imagine owning an apple tree. Even without selling the tree, it drops apples every year for you to keep. A dividend is cash a profitable company shares with owners each year.',
+      he: 'דמיין שיש לך עץ תפוחים. גם בלי למכור את העץ, הוא נותן לך תפוחים בכל שנה. דיבידנד הוא מזומן שחברה רווחית מחלקת לבעלי המניות בכל שנה.',
+    },
+    whatItMeansForYou: {
+      en: 'Mature companies (like Coca-Cola or Apple) often pay dividends. Younger fast-growing companies usually keep 0% dividend and reinvest every dollar into new products.',
+      he: 'חברות ותיקות ויציבות (כמו קוקה קולה או אפל) נוטות לשלם דיבידנד. חברות צמיחה צעירות מעדיפות לרוב 0% דיבידנד ולהשקיע כל דולר בפיתוח מוצרים חדשים.',
+    },
+  },
+  marketCap: {
+    title: {
+      en: 'What is Company Size (Market Cap)?',
+      he: 'מהו גודל החברה (שווי שוק)?',
+    },
+    analogy: {
+      en: 'Share price alone is like the price of one slice of pizza—it does not tell you how big the whole pizza is! Market Cap is the price of ALL shares added together.',
+      he: 'מחיר מניה אחת הוא כמו מחיר של משולש פיצה בודד—הוא לא אומר כמה גדול כל המגש! שווי שוק (Market Cap) הוא השווי של כל המניות יחד.',
+    },
+    whatItMeansForYou: {
+      en: 'Companies worth $100B+ or $1T+ are global giants with millions of customers, which usually makes them steadier than tiny startups.',
+      he: 'חברות בשווי $100B+ או טריליון דולר הן ענקיות עולמיות עם מיליוני לקוחות, ולכן הן בדרך כלל יציבות יותר מסטארטאפים קטנים.',
     },
   },
 };
@@ -261,6 +295,92 @@ export const StockKidIndicators: React.FC<StockKidIndicatorsProps> = ({ stock })
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* Param 5: Dividend Yield */}
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-500">
+              {isHe ? 'תשואת דיבידנד (חלוקת רווחים)' : 'Dividend Yield'}
+            </span>
+            <button
+              type="button"
+              onClick={() => openInfo('dividend')}
+              className="w-5 h-5 rounded-full bg-blue-100 hover:bg-blue-200 text-blue-700 flex items-center justify-center transition-transform hover:scale-110"
+              title="Click for kid explanation"
+            >
+              <Info className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-1 mt-1">
+            <span className="text-sm font-black text-slate-900" dir="ltr">
+              {stock.dividendYield > 0 ? `${stock.dividendYield.toFixed(2)}%` : '0%'}
+            </span>
+            <span
+              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                stock.dividendYield >= 1
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : stock.dividendYield > 0
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              {stock.dividendYield > 0
+                ? isHe
+                  ? 'מחלקת מזומן'
+                  : 'Pays Cash'
+                : isHe
+                  ? 'משקיעה בצמיחה'
+                  : 'Reinvests Profits'}
+            </span>
+          </div>
+        </div>
+
+        {/* Param 6: Market Cap (Company Size) */}
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-500">
+              {isHe ? 'גודל החברה (שווי שוק)' : 'Company Size (Market Cap)'}
+            </span>
+            <button
+              type="button"
+              onClick={() => openInfo('marketCap')}
+              className="w-5 h-5 rounded-full bg-blue-100 hover:bg-blue-200 text-blue-700 flex items-center justify-center transition-transform hover:scale-110"
+              title="Click for kid explanation"
+            >
+              <Info className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-1 mt-1">
+            <span className="text-sm font-black text-slate-900" dir="ltr">
+              {stock.marketCap > 0
+                ? stock.marketCap >= 1000
+                  ? `$${(stock.marketCap / 1000).toFixed(2)}T`
+                  : `$${stock.marketCap.toFixed(0)}B`
+                : '—'}
+            </span>
+            <span
+              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                stock.marketCap >= 1000
+                  ? 'bg-purple-50 text-purple-800 border-purple-200'
+                  : stock.marketCap >= 100
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              {stock.marketCap >= 1000
+                ? isHe
+                  ? 'טיטאן עולמי'
+                  : 'Mega Titan'
+                : stock.marketCap >= 100
+                  ? isHe
+                    ? 'חברת ענק'
+                    : 'Large Giant'
+                  : isHe
+                    ? 'חברה בינונית'
+                    : 'Growing Co.'}
+            </span>
           </div>
         </div>
       </div>

@@ -5,7 +5,17 @@ import { AuthSessionUser } from '../services/firebaseAuthService';
 import { soundService } from '../services/soundService';
 import { UserAvatar } from './UserAvatar';
 import { formatCurrency } from '../utils/formatters';
-import { Volume2, VolumeX, Users, ChevronDown, Check, LogOut } from 'lucide-react';
+import {
+  Award,
+  Check,
+  ChevronDown,
+  LogOut,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { MILESTONE_LEVELS } from '../data/milestoneLevels';
+import { LevelBadgeEmblem } from './LevelBadgeEmblem';
 
 interface HeaderProps {
   currentChild: ChildProfile | null;
@@ -35,8 +45,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenHowItWorks,
 }) => {
   const { language, setLanguage, t } = useLanguage();
+  const isHe = language === 'he';
   const [isSoundMuted, setIsSoundMuted] = useState(soundService.getMuted());
   const [isChildDropdownOpen, setIsChildDropdownOpen] = useState(false);
+
+  const completedLevels = new Set(currentChild?.completedMilestoneLevels ?? []);
+  const earnedBadges = MILESTONE_LEVELS.filter((l) => completedLevels.has(l.level)).map(
+    (l) => l.badge
+  );
 
   const toggleSound = () => {
     const muted = soundService.toggleMute();
@@ -75,10 +91,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Center: Kid Profile Switcher (Only in Kid Mode) */}
+        {/* Center: Kid Profile Switcher + Earned Badges (Only in Kid Mode) */}
         {!isParentMode && currentChild && (
-          <div className="relative shrink-0">
-            <button
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative shrink-0">
+              <button
               onClick={() => {
                 if (!isParentUser) return;
                 soundService.playClick();
@@ -160,6 +177,44 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               </div>
             )}
+            </div>
+
+            {/* Earned Badges in Top Bar (Bigger, icon-only, instant title tooltip on hover) */}
+            <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-50 border border-slate-200">
+              {earnedBadges.length === 0 ? (
+                <span
+                  dir="ltr"
+                  title={
+                    isHe
+                      ? `תגים שהושגו: 0 מתוך ${MILESTONE_LEVELS.length}`
+                      : `Badges earned: 0 of ${MILESTONE_LEVELS.length}`
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 px-1"
+                >
+                  <Award className="w-4 h-4 text-slate-300" />
+                  <span>0/{MILESTONE_LEVELS.length}</span>
+                </span>
+              ) : (
+                earnedBadges.map((b) => {
+                  const badgeLabel = isHe
+                    ? `שלב ${b.level} · ${b.title.he}`
+                    : `Level ${b.level} · ${b.title.en}`;
+                  return (
+                    <div
+                      key={b.id}
+                      className="relative group inline-flex items-center justify-center"
+                    >
+                      <span className="inline-flex items-center justify-center rounded-full transition-transform group-hover:scale-115 cursor-default">
+                        <LevelBadgeEmblem icon={b.icon} size="md" />
+                      </span>
+                      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute top-full mt-2 left-1/2 -translate-x-1/2 z-50 whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-extrabold shadow-lg">
+                        {badgeLabel}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         )}
 

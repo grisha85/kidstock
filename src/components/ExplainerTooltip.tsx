@@ -12,7 +12,8 @@ export type ExplainerTopic =
   | 'batchLots'
   | 'howMarketWorks'
   | 'shares'
-  | 'diversification';
+  | 'diversification'
+  | 'portfolioMix';
 
 interface ExplainerContent {
   title: { en: string; he: string };
@@ -61,6 +62,20 @@ const EXPLAINERS: Record<ExplainerTopic, ExplainerContent> = {
     example: {
       en: 'Real-world example: If you only own a gaming stock and video games have a slow month, your whole portfolio drops. But if you also own Apple and Nike, their good days help keep your total balance protected and growing!',
       he: 'דוגמה מהעולם האמיתי: אם כל הכסף שלך במניית משחקים אחת ויש לה חודש חלש, כל החיסכון יורד. אבל אם יש לך גם מניות של אפל ונייקי, ההצלחה שלהן מגנה על הכסף שלך!',
+    },
+  },
+  portfolioMix: {
+    title: {
+      en: 'Why Portfolio Mix Matters',
+      he: 'למה פיזור התיק חשוב?',
+    },
+    simpleText: {
+      en: 'Having a mix across different sectors protects your portfolio: when one industry has a tough month, other sectors help keep your total balance steady. On this bar, aim for many colors spread as equally as possible so no single sector controls most of your risk.',
+      he: 'פיזור בין תחומים שונים מגן על הכסף שלך: כשענף אחד עובר חודש חלש, התחומים האחרים שומרים על יציבות התיק. בסרגל הזה כדאי לשאוף להרבה צבעים, מחולקים בצורה כמה שיותר שווה, כדי שאף תחום אחד לא ישלוט בכל הסיכון שלך.',
+    },
+    example: {
+      en: 'Example: A 1-color bar (100% Gaming) rises and falls with just one industry. A 4-color bar split roughly 25% Gaming, 25% Tech, 25% Food, and 25% ETFs is much safer and steadier over time.',
+      he: 'דוגמה: סרגל בצבע אחד (100% גיימינג) תלוי כולו בענף אחד בלבד. סרגל עם 4 צבעים בחלוקה שווה בערך (25% גיימינג, 25% טכנולוגיה, 25% מזון ו-25% תעודות סל) הרבה יותר בטוח ויציב לאורך זמן.',
     },
   },
   percent: {

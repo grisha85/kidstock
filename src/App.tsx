@@ -64,10 +64,12 @@ export const App: React.FC = () => {
 
   // Subscribe to live portfolio, auth changes, and market tick updates
   useEffect(() => {
+    marketService.setDemoMode(Boolean(firebaseAuthService.getUser()?.isDemo));
     const unsubAuth = firebaseAuthService.subscribe((user) => {
       setCurrentUser(user);
       setIsAuthenticated(firebaseAuthService.isAuthenticated());
       if (user?.isDemo) {
+        marketService.setDemoMode(true);
         const parentDemo = Boolean(user.isParent);
         setIsParentUser(parentDemo);
         portfolioEngine.setParentAuthorized(parentDemo);
@@ -97,6 +99,7 @@ export const App: React.FC = () => {
           });
         }
       } else if (user?.email) {
+        marketService.setDemoMode(false);
         setSyncError(null);
         void firestoreSyncService.initForUser(user.email).then((res) => {
           setIsParentUser(res.isParent);
@@ -193,6 +196,7 @@ export const App: React.FC = () => {
         onSignOut={() => {
           firestoreSyncService.stopListening();
           portfolioEngine.reset();
+          marketService.setDemoMode(false);
           firebaseAuthService.signOut();
           setIsSignInModalOpen(false);
           setIsParentPortalOpen(false);
@@ -209,6 +213,16 @@ export const App: React.FC = () => {
             accountStatus={accountStatus}
             holdings={holdings}
             transactions={childTransactions}
+            levelRewardAmount={familyData.levelRewardAmount ?? 0}
+            onCompleteMilestoneLevel={(level) => {
+              const res = portfolioEngine.completeMilestoneLevel(currentChild.id, level);
+              if (res.completed) {
+                trackEvent('complete_milestone_level', {
+                  level,
+                  rewardCredited: res.rewardCredited,
+                });
+              }
+            }}
             onSelectStock={(ticker) => setSelectedStockTicker(ticker)}
             onOpenHistory={() => setIsHistoryModalOpen(true)}
             showTourBanner={!currentChild.hasCompletedTour}
@@ -267,6 +281,13 @@ export const App: React.FC = () => {
           ticker={selectedStockTicker}
           child={currentChild}
           holdings={holdings}
+          currentLevel={(() => {
+            const done = new Set(currentChild.completedMilestoneLevels ?? []);
+            for (let lvl = 1; lvl <= 5; lvl++) {
+              if (!done.has(lvl)) return lvl;
+            }
+            return 5;
+          })()}
           onClose={() => setSelectedStockTicker(null)}
           onTradeComplete={(trade) => {
             setFamilyData(portfolioEngine.getFamilyData());
@@ -322,7 +343,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* MODAL 5: Kid Explanation Hub (Tour / Stories / Video) */}
+      {/* MODAL 5: Kid Explanation Hub (Tour / Stories / Market Guide) */}
       {isHowItWorksOpen && (
         <KidExplainerModal
           onClose={() => setIsHowItWorksOpen(false)}

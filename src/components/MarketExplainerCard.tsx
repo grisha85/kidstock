@@ -1,52 +1,45 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { soundService } from '../services/soundService';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
-export const MarketExplainerCard: React.FC = () => {
+interface MarketExplainerCardProps {
+  onClose?: () => void;
+  embedded?: boolean;
+}
+
+export const MarketExplainerCard: React.FC<MarketExplainerCardProps> = ({
+  onClose,
+  embedded = false,
+}) => {
   const { language } = useLanguage();
   const isHe = language === 'he';
+  const isModal = Boolean(onClose);
 
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(isModal || embedded);
   const [activeTab, setActiveTab] = useState<
     'shares' | 'dangers' | 'etfs' | 'created' | 'marketCap' | 'helping' | 'auction'
   >('shares');
 
-  return (
-    <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
-      <div
-        onClick={() => {
-          soundService.playClick();
-          setIsExpanded(!isExpanded);
-        }}
-        className="flex items-center justify-between cursor-pointer select-none"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 font-extrabold text-sm">
-            %
-          </div>
-          <div>
-            <h4 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
-              {isHe ? 'איך שוק ההון עובד?' : 'How Does the Stock Market Work?'}
-            </h4>
-            <p className="text-xs text-slate-500 font-medium">
-              {isHe
-                ? 'מדריך למשקיעים צעירים: מהי מניה, סיכונים ופיזור השקעות, תעודות סל (ETFs) והנפקות'
-                : 'Guide for 10y+ investors: What is a share, managing risks, ETFs, and market growth'}
-            </p>
-          </div>
-        </div>
+  useEffect(() => {
+    if (!onClose) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
-        <button
-          type="button"
-          className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"
-        >
-          {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-        </button>
-      </div>
+  const showContent = isModal || embedded || isExpanded;
 
-      {isExpanded && (
-        <div className="mt-5 pt-5 border-t border-slate-100 space-y-4 animate-in fade-in duration-150">
+  const contentBody = (
+    <div
+      className={
+        embedded
+          ? 'space-y-4 animate-in fade-in duration-150'
+          : 'mt-5 pt-5 border-t border-slate-100 space-y-4 animate-in fade-in duration-150'
+      }
+    >
           {/* Sub-Tabs */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 bg-slate-100/80 p-1.5 rounded-2xl text-xs font-bold">
             <button
@@ -358,7 +351,61 @@ export const MarketExplainerCard: React.FC = () => {
             )}
           </div>
         </div>
-      )}
+  );
+
+  if (embedded) {
+    return contentBody;
+  }
+
+  return (
+    <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+      <div
+        onClick={() => {
+          if (isModal) return;
+          soundService.playClick();
+          setIsExpanded(!isExpanded);
+        }}
+        className={`flex items-center justify-between ${isModal ? '' : 'cursor-pointer select-none'}`}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 font-extrabold text-sm">
+            %
+          </div>
+          <div>
+            <h4 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
+              {isHe ? 'איך שוק ההון עובד?' : 'How Does the Stock Market Work?'}
+            </h4>
+            <p className="text-xs text-slate-500 font-medium">
+              {isHe
+                ? 'מדריך למשקיעים צעירים: מהי מניה, סיכונים ופיזור השקעות, תעודות סל (ETFs) והנפקות'
+                : 'Guide for 10y+ investors: What is a share, managing risks, ETFs, and market growth'}
+            </p>
+          </div>
+        </div>
+
+        {isModal ? (
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              onClose?.();
+            }}
+            aria-label={isHe ? 'סגור' : 'Close'}
+            className="p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"
+          >
+            {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+          </button>
+        )}
+      </div>
+
+      {showContent && contentBody}
     </div>
   );
 };

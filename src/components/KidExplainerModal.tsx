@@ -6,6 +6,7 @@ import {
   X,
   TrendingUp,
 } from 'lucide-react';
+import { MarketExplainerCard } from './MarketExplainerCard';
 
 interface KidExplainerModalProps {
   onClose: () => void;
@@ -20,7 +21,7 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
   const isHe = language === 'he';
   const sym = getActiveCurrencySymbol();
 
-  const [activeTab, setActiveTab] = useState<'tour' | 'stories'>('tour');
+  const [activeTab, setActiveTab] = useState<'tour' | 'stories' | 'market'>('tour');
   const [currentSlide, setCurrentSlide] = useState(0);
 
   const slides = [
@@ -141,7 +142,9 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl w-full max-w-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-150 text-left rtl:text-right"
+        className={`bg-white rounded-3xl w-full ${
+          activeTab === 'market' ? 'max-w-3xl' : 'max-w-xl'
+        } shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-150 text-left rtl:text-right transition-all`}
       >
         {/* Modal Top Header */}
         <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/60">
@@ -193,10 +196,26 @@ export const KidExplainerModal: React.FC<KidExplainerModalProps> = ({
           >
             <span>{t.howItWorks.tabStories.replace(/[^a-zA-Z\u0590-\u05FF\s]/g, '').trim()}</span>
           </button>
+
+          <button
+            onClick={() => {
+              soundService.playClick();
+              setActiveTab('market');
+            }}
+            className={`py-3 text-xs sm:text-sm font-black border-b-2 transition-all ${
+              activeTab === 'market'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>{isHe ? 'מדריך שוק' : 'Market Guide'}</span>
+          </button>
         </div>
 
         {/* Tab Content */}
         <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+          {activeTab === 'market' && <MarketExplainerCard embedded />}
+
           {/* TAB 1: LIVE INTERACTIVE TOUR */}
           {activeTab === 'tour' && (
             <div className="space-y-6 text-center py-4">

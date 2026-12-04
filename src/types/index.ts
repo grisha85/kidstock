@@ -116,6 +116,8 @@ export interface ChildProfile {
   totalDeposited: number;
   totalWithdrawn: number;
   hasCompletedTour?: boolean;
+  completedMilestoneLevels?: number[];
+  completedResearchLevels?: number[];
   createdAt: string;
 }
 
@@ -145,6 +147,7 @@ export interface FamilyData {
   buyLots: BuyLot[];
   transactions: TransactionRecord[];
   recurringDeposits?: Record<string, RecurringDepositConfig>;
+  levelRewardAmount?: number;
   currencySymbol: string;
   lastSync: string;
 }

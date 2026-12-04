@@ -5,7 +5,6 @@ import { marketService } from '../services/marketService';
 import { soundService } from '../services/soundService';
 import { GrowthHistoryChart } from './GrowthHistoryChart';
 import { StockLogo } from './StockLogo';
-import { MarketExplainerCard } from './MarketExplainerCard';
 import { ExplainerTooltip } from './ExplainerTooltip';
 import { PortfolioDiversityBar } from './PortfolioDiversityBar';
 import { InvestorMilestonesCard } from './InvestorMilestonesCard';
@@ -25,6 +24,8 @@ interface KidDashboardProps {
   accountStatus: AccountStatus;
   holdings: AggregatedHolding[];
   transactions: TransactionRecord[];
+  levelRewardAmount: number;
+  onCompleteMilestoneLevel: (level: number) => void;
   onSelectStock: (ticker: string) => void;
   onOpenHistory: () => void;
   showTourBanner?: boolean;
@@ -117,6 +118,8 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
   accountStatus,
   holdings,
   transactions,
+  levelRewardAmount,
+  onCompleteMilestoneLevel,
   onSelectStock,
   onOpenHistory,
   showTourBanner,
@@ -504,15 +507,13 @@ export const KidDashboard: React.FC<KidDashboardProps> = ({
           SECTION 2.2: INVESTOR MILESTONES (AUTO-UNLOCKED HABITS)
          ========================================================================= */}
       <InvestorMilestonesCard
+        child={child}
         holdings={holdings}
         transactions={transactions}
         accountStatus={accountStatus}
+        levelRewardAmount={levelRewardAmount}
+        onCompleteMilestoneLevel={onCompleteMilestoneLevel}
       />
-
-      {/* =========================================================================
-          SECTION 2.5: HOW THE STOCK MARKET WORKS (EDUCATIONAL FOR 10y+ KIDS)
-         ========================================================================= */}
-      <MarketExplainerCard />
 
       {/* =========================================================================
           SECTION 3: STOCK MARKET CATALOG (8 SYMMETRIC CATEGORY BUTTONS)

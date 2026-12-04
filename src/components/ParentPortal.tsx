@@ -42,6 +42,9 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
   const [activeTab, setActiveTab] = useState<'vault' | 'kids' | 'ledger' | 'settings'>(
     'vault'
   );
+  const [levelRewardInput, setLevelRewardInput] = useState<string>(
+    String(familyData.levelRewardAmount ?? 0)
+  );
 
   // Vault form state (defaults to currently active child in Header/Dashboard)
   const [selectedChildId, setSelectedChildId] = useState<string>(
@@ -827,6 +830,86 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Level Completion Allowance Reward */}
+              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-3">
+                <h4 className="font-extrabold text-slate-900 text-base">
+                  {isHe ? 'בונוס דמי כיס להשלמת שלב' : 'Level Completion Allowance Bonus'}
+                </h4>
+                <p className="text-xs text-slate-500">
+                  {isHe
+                    ? 'סכום דמי כיס שייכנס אוטומטית לקופת החיסכון של הילד כשהוא משלים את כל 6 אבני הדרך ועובר את חידון השלב (ברירת מחדל: 0).'
+                    : 'Automatic allowance credited to a child’s Piggy Bank when they complete all 6 milestones and pass a level quiz (default: 0).'}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {[0, 5, 10, 20, 50].map((preset) => {
+                    const currentVal = Number(familyData.levelRewardAmount ?? 0);
+                    const isActive = Math.abs(currentVal - preset) < 0.01;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          soundService.playClick();
+                          setLevelRewardInput(String(preset));
+                          portfolioEngine.updateFamilySettings({ levelRewardAmount: preset });
+                          void firestoreSyncService.syncFamilyLevelReward(preset);
+                          showBanner(
+                            isHe
+                              ? `בונוס השלמת שלב עודכן ל-${formatCurrency(preset)}`
+                              : `Level bonus updated to ${formatCurrency(preset)}`
+                          );
+                          onDataUpdated();
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all ${
+                          isActive
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {preset === 0 ? (isHe ? '0 (ללא בונוס)' : '0 (Off)') : formatCurrency(preset)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2 pt-1 max-w-xs">
+                  <input
+                    type="number"
+                    min="0"
+                    max="10000"
+                    step="0.5"
+                    value={levelRewardInput}
+                    onChange={(e) => setLevelRewardInput(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label={isHe ? 'סכום בונוס לשלב' : 'Level reward amount'}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.playClick();
+                      const parsed = Number.parseFloat(levelRewardInput);
+                      const clean =
+                        Number.isFinite(parsed) && parsed >= 0
+                          ? Math.min(10000, Number(parsed.toFixed(2)))
+                          : 0;
+                      setLevelRewardInput(String(clean));
+                      portfolioEngine.updateFamilySettings({ levelRewardAmount: clean });
+                      void firestoreSyncService.syncFamilyLevelReward(clean);
+                      showBanner(
+                        isHe
+                          ? `בונוס השלמת שלב עודכן ל-${formatCurrency(clean)}`
+                          : `Level bonus updated to ${formatCurrency(clean)}`
+                      );
+                      onDataUpdated();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold transition-colors shrink-0"
+                  >
+                    {isHe ? 'שמור' : 'Save'}
+                  </button>
                 </div>
               </div>
 

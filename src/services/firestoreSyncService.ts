@@ -106,6 +106,9 @@ class FirestoreSyncService {
             ...portfolioEngine.getFamilyData(),
             parentEmail: famData.parentEmail,
             currencySymbol: famData.currencySymbol || '$',
+            ...(famData.levelRewardAmount !== undefined
+              ? { levelRewardAmount: famData.levelRewardAmount }
+              : {}),
             profiles: [childData],
           });
 
@@ -131,6 +134,9 @@ class FirestoreSyncService {
           parentEmail: cleanEmail,
           currencySymbol: famData.currencySymbol || '$',
           ...(famData.recurringDeposits ? { recurringDeposits: famData.recurringDeposits } : {}),
+          ...(famData.levelRewardAmount !== undefined
+            ? { levelRewardAmount: famData.levelRewardAmount }
+            : {}),
         });
 
         this.startListening(matchedParentDoc.id);
@@ -193,13 +199,19 @@ class FirestoreSyncService {
             famData.recurringDeposits !== undefined &&
             JSON.stringify(current.recurringDeposits || {}) !==
               JSON.stringify(famData.recurringDeposits || {});
+          const rewardChanged =
+            famData.levelRewardAmount !== undefined &&
+            (current.levelRewardAmount ?? 0) !== famData.levelRewardAmount;
 
-          if (currencyChanged || recurringChanged) {
+          if (currencyChanged || recurringChanged || rewardChanged) {
             portfolioEngine.loadFamilyData({
               ...current,
               ...(famData.currencySymbol ? { currencySymbol: famData.currencySymbol } : {}),
               ...(famData.recurringDeposits !== undefined
                 ? { recurringDeposits: famData.recurringDeposits }
+                : {}),
+              ...(famData.levelRewardAmount !== undefined
+                ? { levelRewardAmount: famData.levelRewardAmount }
                 : {}),
             });
           }
@@ -337,6 +349,24 @@ class FirestoreSyncService {
     }
   }
 
+  public async syncFamilyLevelReward(levelRewardAmount: number): Promise<void> {
+    if (!db || !this.isCurrentUserParent) return;
+    const famId = this.currentFamilyId;
+    if (!famId) return;
+    try {
+      const cleanReward = Number.isFinite(levelRewardAmount)
+        ? Math.max(0, Math.min(10000, Number(levelRewardAmount.toFixed(2))))
+        : 0;
+      await setDoc(
+        doc(db, 'families', famId),
+        { levelRewardAmount: cleanReward, lastSync: new Date().toISOString() },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Failed to sync levelRewardAmount to Firestore:', e);
+    }
+  }
+
   public async syncChildTourCompleted(childId: string): Promise<void> {
     if (!db || !this.currentFamilyId) return;
     try {
@@ -365,6 +395,7 @@ class FirestoreSyncService {
             {
               currencySymbol: family.currencySymbol || '$',
               recurringDeposits: family.recurringDeposits || {},
+              levelRewardAmount: family.levelRewardAmount ?? 0,
               memberEmails: buildMemberEmails(family.parentEmail, family.profiles),
               lastSync: new Date().toISOString(),
             },
@@ -396,14 +427,17 @@ class FirestoreSyncService {
             }
           }
         } else if (this.currentChildId) {
-          // Child session: only update cashBalance / hasCompletedTour on own profile, own lots, and newly created BUY/SELL transactions
+          // Child session: only update cashBalance / totalDeposited / hasCompletedTour / completedMilestoneLevels / completedResearchLevels on own profile
           const ownProfile = family.profiles.find((p) => p.id === this.currentChildId);
           if (ownProfile) {
             batch.update(
               doc(firestoreDb, 'families', famId, 'children', ownProfile.id),
               stripUndefined({
                 cashBalance: ownProfile.cashBalance,
+                totalDeposited: ownProfile.totalDeposited,
                 hasCompletedTour: ownProfile.hasCompletedTour,
+                completedMilestoneLevels: ownProfile.completedMilestoneLevels,
+                completedResearchLevels: ownProfile.completedResearchLevels,
               })
             );
           }

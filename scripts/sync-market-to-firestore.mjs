@@ -84,6 +84,11 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
 
   const peRaw = m.peBasicExclExtraTTM ?? m.peTTM;
   const peRatio = typeof peRaw === 'number' && peRaw > 0 ? Number(peRaw.toFixed(1)) : undefined;
+  const marketCapRaw = m.marketCapitalization;
+  const marketCap =
+    typeof marketCapRaw === 'number' && marketCapRaw > 0
+      ? Number((marketCapRaw / 1000).toFixed(1))
+      : undefined;
 
   return {
     ticker: symbol,
@@ -97,6 +102,7 @@ async function fetchFinnhubStock(symbol, category, apiKey) {
       typeof m['52WeekHigh'] === 'number' ? Number(m['52WeekHigh'].toFixed(2)) : undefined,
     fiftyTwoWeekLow:
       typeof m['52WeekLow'] === 'number' ? Number(m['52WeekLow'].toFixed(2)) : undefined,
+    marketCap,
     peRatio,
     dividendYield:
       typeof m.dividendYieldIndicatedAnnual === 'number'

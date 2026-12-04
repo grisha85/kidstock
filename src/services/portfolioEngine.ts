@@ -225,6 +225,114 @@ class PortfolioEngine {
     });
   }
 
+  public completeMilestoneLevel(
+    childId: string,
+    level: number
+  ): { completed: boolean; rewardCredited: number } {
+    if (!Number.isInteger(level) || level < 1 || level > 5) {
+      return { completed: false, rewardCredited: 0 };
+    }
+    const child = this.data.profiles.find((p) => p.id === childId);
+    if (!child) return { completed: false, rewardCredited: 0 };
+
+    const existing = child.completedMilestoneLevels ?? [];
+    if (existing.includes(level)) {
+      return { completed: false, rewardCredited: 0 };
+    }
+
+    const nextLevels = [...existing, level].sort((a, b) => a - b);
+    const rawReward = this.data.levelRewardAmount ?? 0;
+    const reward =
+      Number.isFinite(rawReward) && rawReward > 0 ? Number(rawReward.toFixed(2)) : 0;
+
+    const newCash = Number((child.cashBalance + reward).toFixed(2));
+    const newTotalDeposited = Number((child.totalDeposited + reward).toFixed(2));
+
+    const updatedProfiles = this.data.profiles.map((p) =>
+      p.id === childId
+        ? {
+            ...p,
+            completedMilestoneLevels: nextLevels,
+            ...(reward > 0 ? { cashBalance: newCash, totalDeposited: newTotalDeposited } : {}),
+          }
+        : p
+    );
+
+    // Record when the next level starts so level-scoped missions start fresh at 0
+    if (level < 5 && typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `kidstock_level_start_${childId}_${level + 1}`,
+          new Date().toISOString()
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    const updatedTransactions = [...this.data.transactions];
+    if (reward > 0) {
+      updatedTransactions.unshift({
+        id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        childId,
+        type: 'DEPOSIT_CASH',
+        totalAmount: reward,
+        postBalance: newCash,
+        note: `Level ${level} milestone reward`,
+      });
+    }
+
+    this.saveData({
+      ...this.data,
+      profiles: updatedProfiles,
+      transactions: updatedTransactions,
+      lastSync: new Date().toISOString(),
+    });
+
+    return { completed: true, rewardCredited: reward };
+  }
+
+  public completeResearchLevel(childId: string, level: number): boolean {
+    if (!Number.isInteger(level) || level < 1 || level > 5) {
+      return false;
+    }
+    const child = this.data.profiles.find((p) => p.id === childId);
+    if (!child) return false;
+
+    const existing = child.completedResearchLevels ?? [];
+    if (existing.includes(level)) {
+      return false;
+    }
+
+    const nextLevels = [...existing, level].sort((a, b) => a - b);
+    const updatedProfiles = this.data.profiles.map((p) =>
+      p.id === childId ? { ...p, completedResearchLevels: nextLevels } : p
+    );
+
+    this.saveData({
+      ...this.data,
+      profiles: updatedProfiles,
+      lastSync: new Date().toISOString(),
+    });
+
+    return true;
+  }
+
+  public getLevelStartTimes(childId: string): Record<number, string> {
+    const result: Record<number, string> = {};
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return result;
+    for (let lvl = 2; lvl <= 5; lvl++) {
+      try {
+        const val = window.localStorage.getItem(`kidstock_level_start_${childId}_${lvl}`);
+        if (val) result[lvl] = val;
+      } catch {
+        // ignore storage access errors
+      }
+    }
+    return result;
+  }
+
   public setChildRecurringDeposit(childId: string, config: RecurringDepositConfig): boolean {
     if (!this.isParentAuthorized) return false;
     const child = this.getChild(childId);

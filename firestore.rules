@@ -14,6 +14,7 @@ service cloud.firestore {
     //   - parentName: string (optional, <= 100 chars)
     //   - memberEmails: list<string> (required on create, <= 50 items)
     //   - currencySymbol: string (optional, <= 10 chars)
+    //   - levelRewardAmount: number (optional, >= 0, <= 10000; default 0 when absent)
     //   - recurringDeposits: map (optional, <= 50 entries)
     //   - createdAt: string (optional, <= 64 chars, immutable if present)
     //   - lastSync: string (optional, <= 64 chars)
@@ -33,6 +34,8 @@ service cloud.firestore {
     //   - totalWithdrawn: number (required, >= 0)
     //   - createdAt: string (required, <= 64 chars, immutable)
     //   - hasCompletedTour: boolean (optional)
+    //   - completedMilestoneLevels: list<int> (optional, <= 5 unique ints in 1..5)
+    //   - completedResearchLevels: list<int> (optional, <= 5 unique ints in 1..5)
     //
     // Subcollection: families/{familyId}/buyLots
     // Document ID: lotId
@@ -162,6 +165,87 @@ service cloud.firestore {
         math.abs(price - get(stockPath).data.currentPrice) < 0.01;
     }
 
+    // Read the family's configured levelRewardAmount (defaults to 0 when absent)
+    function getFamilyLevelRewardAmount(familyId) {
+      let famPath = /databases/$(database)/documents/families/$(familyId);
+      let fam = exists(famPath) ? get(famPath).data : {};
+      return 'levelRewardAmount' in fam &&
+        fam.levelRewardAmount is number &&
+        fam.levelRewardAmount >= 0 &&
+        fam.levelRewardAmount <= 10000
+          ? fam.levelRewardAmount
+          : 0;
+    }
+
+    // Validate a single milestone level integer (1..5)
+    function isValidMilestoneLevel(val) {
+      return val is int && val >= 1 && val <= 5;
+    }
+
+    // Validate completedMilestoneLevels: list of up to 5 unique ints in 1..5
+    function isValidCompletedMilestoneLevels(levels) {
+      return levels is list &&
+        levels.size() <= 5 &&
+        levels.toSet().size() == levels.size() &&
+        (levels.size() < 1 || isValidMilestoneLevel(levels[0])) &&
+        (levels.size() < 2 || isValidMilestoneLevel(levels[1])) &&
+        (levels.size() < 3 || isValidMilestoneLevel(levels[2])) &&
+        (levels.size() < 4 || isValidMilestoneLevel(levels[3])) &&
+        (levels.size() < 5 || isValidMilestoneLevel(levels[4]));
+    }
+
+    // Validate that completedMilestoneLevels strictly grew by 1 genuinely new level (no removals or replays)
+    function isValidMilestoneLevelAddition(prevData, nextData) {
+      let prevLevels = ('completedMilestoneLevels' in prevData && prevData.completedMilestoneLevels is list)
+        ? prevData.completedMilestoneLevels
+        : [];
+      let nextLevels = ('completedMilestoneLevels' in nextData && nextData.completedMilestoneLevels is list)
+        ? nextData.completedMilestoneLevels
+        : [];
+      return isValidCompletedMilestoneLevels(nextLevels) &&
+        nextLevels.size() == prevLevels.size() + 1 &&
+        prevLevels.toSet().difference(nextLevels.toSet()).size() == 0 &&
+        nextLevels.toSet().difference(prevLevels.toSet()).size() == 1;
+    }
+
+    // Validate that completedResearchLevels is valid and only grows (never shrinks or removes levels)
+    function isValidResearchLevelsGrowth(prevData, nextData) {
+      let prevLevels = ('completedResearchLevels' in prevData && prevData.completedResearchLevels is list)
+        ? prevData.completedResearchLevels
+        : [];
+      let nextLevels = ('completedResearchLevels' in nextData && nextData.completedResearchLevels is list)
+        ? nextData.completedResearchLevels
+        : [];
+      return isValidCompletedMilestoneLevels(nextLevels) &&
+        nextLevels.size() > prevLevels.size() &&
+        prevLevels.toSet().difference(nextLevels.toSet()).size() == 0;
+    }
+
+    // Validate completedResearchLevels growth whenever it is modified in an update
+    function isValidResearchLevelsIfChanged(prevData, nextData) {
+      return !('completedResearchLevels' in nextData.diff(prevData).affectedKeys()) ||
+        isValidResearchLevelsGrowth(prevData, nextData);
+    }
+
+    // Validate a child-created DEPOSIT_CASH transaction for a level-completion reward
+    function isValidChildLevelBonusTransaction(familyId, data) {
+      let reward = getFamilyLevelRewardAmount(familyId);
+      let childPath = /databases/$(database)/documents/families/$(familyId)/children/$(data.childId);
+      let childAfter = getAfter(childPath).data;
+      return data.type == 'DEPOSIT_CASH' &&
+        reward > 0 &&
+        data.totalAmount > 0 &&
+        math.abs(data.totalAmount - reward) < 0.01 &&
+        !('ticker' in data) &&
+        !('shares' in data) &&
+        !('pricePerShare' in data) &&
+        !('realizedGainLoss' in data) &&
+        'completedMilestoneLevels' in childAfter &&
+        childAfter.completedMilestoneLevels is list &&
+        childAfter.completedMilestoneLevels.size() >= 1 &&
+        childAfter.completedMilestoneLevels.size() <= 5;
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -169,7 +253,7 @@ service cloud.firestore {
     function isValidFamily(data) {
       return hasOnlyAllowedFields([
           'familyId', 'parentEmail', 'parentName', 'memberEmails',
-          'currencySymbol', 'recurringDeposits', 'createdAt', 'lastSync',
+          'currencySymbol', 'levelRewardAmount', 'recurringDeposits', 'createdAt', 'lastSync',
           'spreadsheetId', 'spreadsheetUrl'
         ]) &&
         isValidString(data, 'parentEmail', 3, 254) &&
@@ -177,6 +261,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'parentName', 100) &&
         (!('memberEmails' in data) || (data.memberEmails is list && data.memberEmails.size() <= 50)) &&
         isValidOptionalString(data, 'currencySymbol', 10) &&
+        (!('levelRewardAmount' in data) || (data.levelRewardAmount is number && data.levelRewardAmount >= 0 && data.levelRewardAmount <= 10000)) &&
         (!('recurringDeposits' in data) || (data.recurringDeposits is map && data.recurringDeposits.size() <= 50)) &&
         isValidOptionalString(data, 'createdAt', 64) &&
         isValidOptionalString(data, 'lastSync', 64) &&
@@ -188,7 +273,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
           'id', 'name', 'googleEmail', 'avatar', 'color',
           'cashBalance', 'totalDeposited', 'totalWithdrawn', 'createdAt',
-          'hasCompletedTour'
+          'hasCompletedTour', 'completedMilestoneLevels', 'completedResearchLevels'
         ]) &&
         isValidString(data, 'id', 1, 128) &&
         isValidString(data, 'name', 1, 100) &&
@@ -199,7 +284,9 @@ service cloud.firestore {
         data.totalDeposited is number && data.totalDeposited >= 0 &&
         data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
         isValidString(data, 'createdAt', 1, 64) &&
-        (!('hasCompletedTour' in data) || data.hasCompletedTour is bool);
+        (!('hasCompletedTour' in data) || data.hasCompletedTour is bool) &&
+        (!('completedMilestoneLevels' in data) || isValidCompletedMilestoneLevels(data.completedMilestoneLevels)) &&
+        (!('completedResearchLevels' in data) || isValidCompletedMilestoneLevels(data.completedResearchLevels));
     }
 
     function isValidBuyLot(data) {
@@ -324,9 +411,30 @@ service cloud.firestore {
           isValidChildProfile(request.resource.data)
         ) || (
           isChild(resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance', 'hasCompletedTour']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashBalance', 'hasCompletedTour', 'completedResearchLevels']) &&
+          isValidResearchLevelsIfChanged(resource.data, request.resource.data) &&
           request.resource.data.cashBalance is number &&
           request.resource.data.cashBalance >= 0 &&
+          isValidChildProfile(request.resource.data)
+        ) || (
+          isChild(resource.data) &&
+          isValidMilestoneLevelAddition(resource.data, request.resource.data) &&
+          isValidResearchLevelsIfChanged(resource.data, request.resource.data) &&
+          (
+            // Milestone completion without reward credit
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedMilestoneLevels', 'hasCompletedTour', 'completedResearchLevels']) ||
+            (
+              getFamilyLevelRewardAmount(familyId) == 0 &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedMilestoneLevels', 'hasCompletedTour', 'cashBalance', 'completedResearchLevels'])
+            ) ||
+            // Milestone completion with exact family levelRewardAmount credit to cashBalance and totalDeposited
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedMilestoneLevels', 'cashBalance', 'totalDeposited', 'hasCompletedTour', 'completedResearchLevels']) &&
+              getFamilyLevelRewardAmount(familyId) > 0 &&
+              math.abs((request.resource.data.cashBalance - resource.data.cashBalance) - getFamilyLevelRewardAmount(familyId)) < 0.01 &&
+              math.abs((request.resource.data.totalDeposited - resource.data.totalDeposited) - getFamilyLevelRewardAmount(familyId)) < 0.01
+            )
+          ) &&
           isValidChildProfile(request.resource.data)
         );
 
@@ -392,7 +500,11 @@ service cloud.firestore {
             'childId' in request.resource.data &&
             request.resource.data.childId is string &&
             isFamilyChildId(familyId, request.resource.data.childId) &&
-            (request.resource.data.type == 'BUY_STOCK' || request.resource.data.type == 'SELL_STOCK')
+            (
+              request.resource.data.type == 'BUY_STOCK' ||
+              request.resource.data.type == 'SELL_STOCK' ||
+              isValidChildLevelBonusTransaction(familyId, request.resource.data)
+            )
           )
         ) && isValidTransaction(request.resource.data) &&
           isValidTradeTransactionCreate(request.resource.data);

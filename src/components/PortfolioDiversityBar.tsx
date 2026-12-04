@@ -2,6 +2,7 @@ import React from 'react';
 import { AggregatedHolding } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { computePortfolioDiversity, DiversityLevel } from '../services/portfolioInsights';
+import { ExplainerTooltip } from './ExplainerTooltip';
 
 interface PortfolioDiversityBarProps {
   holdings: AggregatedHolding[];
@@ -25,9 +26,12 @@ export const PortfolioDiversityBar: React.FC<PortfolioDiversityBarProps> = ({ ho
   return (
     <div className="mb-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-          {isHe ? 'פיזור התיק' : 'Portfolio Mix'}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+            {isHe ? 'פיזור התיק' : 'Portfolio Mix'}
+          </span>
+          <ExplainerTooltip topic="portfolioMix" />
+        </div>
         <span
           className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
             BADGE_STYLES[summary.level]

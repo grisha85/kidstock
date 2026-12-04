@@ -26,6 +26,7 @@ interface FirestoreStockDoc {
   quoteTimestamp?: number;
   fiftyTwoWeekHigh?: number;
   fiftyTwoWeekLow?: number;
+  marketCap?: number;
   peRatio?: number;
   dividendYield?: number;
   weeklyGrowthPercent?: number;
@@ -89,8 +90,14 @@ class MarketService {
   private subscribers: Array<(stocks: StockInfo[]) => void> = [];
   private inFlightCategories: Map<string, Promise<void>> = new Map();
   private inFlightTickers: Map<string, Promise<void>> = new Map();
+  private demoMode: boolean = false;
 
   constructor() {
+    this.resetToEmptyCatalog();
+  }
+
+  private resetToEmptyCatalog(): void {
+    this.stocks.clear();
     STOCK_CATALOG.forEach((entry) => {
       this.stocks.set(entry.ticker, {
         ticker: entry.ticker,
@@ -116,6 +123,101 @@ class MarketService {
         isLiveQuote: false,
       });
     });
+  }
+
+  /**
+   * Demo-only synthetic quotes & metrics so Kid/Parent Demo works without
+   * exposing Finnhub/Firestore data. Regular signed-in users never use this.
+   */
+  public setDemoMode(enabled: boolean): void {
+    if (this.demoMode === enabled) return;
+    this.demoMode = enabled;
+
+    if (!enabled) {
+      this.resetToEmptyCatalog();
+      this.notify();
+      return;
+    }
+
+    const now = new Date();
+    let idx = 0;
+    this.stocks.forEach((existing, ticker) => {
+      idx += 1;
+      const hash = ticker.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 17, idx * 31);
+      const basePrice = Number((25 + (hash % 320) + ((hash % 97) / 100)).toFixed(2));
+      const dailyPct = Number((((hash % 7) - 3) * 0.45).toFixed(2));
+      const prevClose = Number((basePrice / (1 + dailyPct / 100)).toFixed(2));
+      const dailyChange = Number((basePrice - prevClose).toFixed(2));
+
+      const isEtf = existing.category === 'etfs';
+      const yearlyGrowth = isEtf
+        ? ticker === 'VOO' || ticker === 'SPY'
+          ? 12.4
+          : 10.8
+        : Number((((hash % 36) - 6) + (existing.volatility === 'cheetah' ? 6 : 2)).toFixed(1));
+      const threeMonthGrowth = Number((yearlyGrowth * 0.32).toFixed(1));
+      const monthlyGrowth = Number((yearlyGrowth * 0.14 + ((hash % 5) - 2) * 0.8).toFixed(1));
+      const weeklyGrowth = Number((((hash % 9) - 4) * 0.6).toFixed(1));
+
+      const peRatio = isEtf
+        ? 24.5
+        : existing.volatility === 'cheetah'
+          ? 28 + (hash % 24)
+          : 14 + (hash % 18);
+
+      const dividendYield = isEtf
+        ? 1.45
+        : existing.volatility === 'turtle'
+          ? Number((1.2 + (hash % 22) * 0.1).toFixed(2))
+          : hash % 3 === 0
+            ? Number((0.4 + (hash % 12) * 0.1).toFixed(2))
+            : 0;
+
+      const marketCap = isEtf
+        ? 480
+        : existing.volatility === 'turtle'
+          ? 180 + (hash % 1600)
+          : 40 + (hash % 420);
+
+      const marketCapCategory =
+        marketCap >= 1000 ? 'mega_titan' : marketCap >= 100 ? 'giant' : 'lion';
+
+      const history1M: Array<{ d: string; p: number }> = [];
+      const startPrice = Number((basePrice / (1 + monthlyGrowth / 100)).toFixed(2));
+      for (let day = 21; day >= 0; day--) {
+        const dt = new Date(now.getTime() - day * 86_400_000);
+        const progress = (21 - day) / 21;
+        const wave = Math.sin((day + hash) * 0.7) * basePrice * 0.012;
+        const p =
+          day === 0
+            ? basePrice
+            : Number(Math.max(1, startPrice + (basePrice - startPrice) * progress + wave).toFixed(2));
+        history1M.push({ d: dt.toISOString().slice(0, 10), p });
+      }
+
+      this.stocks.set(ticker, {
+        ...existing,
+        currentPrice: basePrice,
+        previousClose: prevClose,
+        dailyChange,
+        dailyChangePercent: dailyPct,
+        marketCap,
+        marketCapCategory,
+        peRatio,
+        dividendYield,
+        weeklyGrowthPercent: weeklyGrowth,
+        monthlyGrowthPercent: monthlyGrowth,
+        threeMonthGrowthPercent: threeMonthGrowth,
+        yearlyGrowthPercent: yearlyGrowth,
+        history1M,
+        sparkline: history1M.slice(-14).map((pt) => pt.p),
+        fiftyTwoWeekHigh: Number((basePrice * 1.18).toFixed(2)),
+        fiftyTwoWeekLow: Number((basePrice * 0.78).toFixed(2)),
+        isLiveQuote: true,
+      });
+    });
+
+    this.notify();
   }
 
   private notify(): void {
@@ -145,6 +247,16 @@ class MarketService {
         )
       : 0;
 
+    const marketCap = data.marketCap ?? existing.marketCap;
+    const marketCapCategory =
+      marketCap >= 1000
+        ? 'mega_titan'
+        : marketCap >= 100
+          ? 'giant'
+          : marketCap > 0
+            ? 'lion'
+            : existing.marketCapCategory;
+
     this.stocks.set(sym, {
       ...existing,
       currentPrice,
@@ -153,6 +265,8 @@ class MarketService {
       dailyChangePercent,
       fiftyTwoWeekHigh: data.fiftyTwoWeekHigh ?? existing.fiftyTwoWeekHigh,
       fiftyTwoWeekLow: data.fiftyTwoWeekLow ?? existing.fiftyTwoWeekLow,
+      marketCap,
+      marketCapCategory,
       peRatio: data.peRatio ?? existing.peRatio,
       dividendYield: data.dividendYield ?? existing.dividendYield,
       weeklyGrowthPercent: data.weeklyGrowthPercent ?? existing.weeklyGrowthPercent,
@@ -221,7 +335,7 @@ class MarketService {
    * Targeted Firestore query: loads only stocks in the active category (no cache).
    */
   public async refreshCategory(category: string): Promise<void> {
-    if (!isFirebaseConfigured() || !db) return;
+    if (this.demoMode || !isFirebaseConfigured() || !db) return;
 
     const existing = this.inFlightCategories.get(category);
     if (existing) return existing;
@@ -254,7 +368,7 @@ class MarketService {
    * Targeted Firestore query: loads only the specific tickers requested (no cache).
    */
   public async refreshTickers(tickers: string[]): Promise<void> {
-    if (!isFirebaseConfigured() || !db) return;
+    if (this.demoMode || !isFirebaseConfigured() || !db) return;
 
     const unique = Array.from(new Set(tickers.map((t) => t.toUpperCase())));
     if (unique.length === 0) return;
@@ -283,7 +397,7 @@ class MarketService {
    * Targeted Firestore single-document read for the opened stock modal (no cache).
    */
   public async fetchStockDetails(ticker: string): Promise<void> {
-    if (!isFirebaseConfigured() || !db) return;
+    if (this.demoMode || !isFirebaseConfigured() || !db) return;
 
     const sym = ticker.toUpperCase();
     const existing = this.inFlightTickers.get(sym);
